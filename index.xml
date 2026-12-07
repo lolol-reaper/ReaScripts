@@ -1,11 +1,64 @@
 <?xml version="1.0" encoding="utf-8"?>
-<index version="1" name="Lolol" commit="1b6979fb373f4395bd05e9e8d4570d7a5f4d82dd">
+<index version="1" name="Lolol" commit="7721ca80fd6567ddf5cd031be613a52f86b29a03">
+  <category name="Track/Lolol_Track Tags">
+    <reapack name="Lolol_Track Tags.lua" type="script" desc="Lolol_Track Tags (beta)">
+      <metadata>
+        <description><![CDATA[{\rtf1\ansi\deff0{\fonttbl{\f0 \fswiss Helvetica;}{\f1 \fmodern Courier;}}
+{\colortbl;\red255\green0\blue0;\red0\green0\blue255;}
+\widowctrl\hyphauto
+
+{\pard \ql \f0 \sa180 \li0 \fi0 \outlinelevel0 \b \fs36 Lolol_Track Tags (beta)\par}
+{\pard \ql \f0 \sa180 \li0 \fi0 Show and hide groups of tracks with tags, from a bar docked anywhere in REAPER. Built for live use: fast, light, and it never leaves REAPER in a bad state.\par}
+{\pard \ql \f0 \sa180 \li0 \fi0 \outlinelevel1 \b \fs32 Three kinds of tags\par}
+{\pard \ql \f0 \sa0 \li360 \fi-360 \bullet \tx360\tab Rule tags: tracks are tagged automatically by name, FX, instrument... (AutoColor-style rules).\par}
+{\pard \ql \f0 \sa0 \li360 \fi-360 \bullet \tx360\tab Selection tags: a fixed list of tracks, made from the selected tracks.\par}
+{\pard \ql \f0 \sa0 \li360 \fi-360 \bullet \tx360\tab Folder tags: one tag per folder, created automatically.\sa180\par}
+{\pard \ql \f0 \sa180 \li0 \fi0 \outlinelevel1 \b \fs32 Main features\par}
+{\pard \ql \f0 \sa0 \li360 \fi-360 \bullet \tx360\tab Tags window (ReaImGui) to manage every tag, with an overview of tagged / untagged tracks.\par}
+{\pard \ql \f0 \sa0 \li360 \fi-360 \bullet \tx360\tab Several tags at once, keep only / exclude, separators, manual ordering, undo / redo.\par}
+{\pard \ql \f0 \sa0 \li360 \fi-360 \bullet \tx360\tab Configurations saved in the project and in .ttconf files.\par}
+{\pard \ql \f0 \sa0 \li360 \fi-360 \bullet \tx360\tab Windows and Linux (macOS untested).\sa180\par}
+{\pard \ql \f0 \sa180 \li0 \fi0 \outlinelevel1 \b \fs32 Requirements\par}
+{\pard \ql \f0 \sa0 \li360 \fi-360 \bullet \tx360\tab SWS extension\par}
+{\pard \ql \f0 \sa0 \li360 \fi-360 \bullet \tx360\tab js_ReaScriptAPI\par}
+{\pard \ql \f0 \sa0 \li360 \fi-360 \bullet \tx360\tab ReaImGui 0.10 or newer\sa180\par}
+{\pard \ql \f0 \sa180 \li0 \fi0 \outlinelevel1 \b \fs32 Credits\par}
+{\pard \ql \f0 \sa0 \li360 \fi-360 \bullet \tx360\tab spk77: original Track Tags script (based on Tracktion 6 track tags).\par}
+{\pard \ql \f0 \sa0 \li360 \fi-360 \bullet \tx360\tab Michal Bartak (MaXyM): AutoColor, matching engine and window theme (MIT license).\sa180\par}
+{\pard \ql \f0 \sa180 \li0 \fi0 See README.pdf (Help > Documentation) for the full guide.\par}
+{\pard \ql \f0 \sa180 \li0 \fi0 The script is free. If you find it useful, you can support it on Ko-fi: https://ko-fi.com/laurentlamy\par}
+}
+]]></description>
+        <link rel="website" href="https://github.com/lolol-reaper/ReaScripts">Repository</link>
+        <link rel="website" href="https://forum.cockos.com/showthread.php?t=203446">Original spk77 Track Tags thread</link>
+        <link rel="website" href="https://michal-bartak.github.io/Reaper-AutoColor/">AutoColor by MaXyM</link>
+        <link rel="donation" href="https://ko-fi.com/laurentlamy">Ko-fi</link>
+      </metadata>
+      <version name="0.9.0" author="Laurent Lamy (lolol), based on spk77 Track Tags" time="2026-12-07T20:51:02Z">
+        <changelog><![CDATA[0.9.0 (beta): first public release.]]></changelog>
+        <source main="main">https://github.com/lolol-reaper/ReaScripts/raw/7721ca80fd6567ddf5cd031be613a52f86b29a03/Track/Lolol_Track%20Tags/Lolol_Track%20Tags.lua</source>
+        <source file="resources/tt_uncollapse.png">https://github.com/lolol-reaper/ReaScripts/raw/7721ca80fd6567ddf5cd031be613a52f86b29a03/Track/Lolol_Track%20Tags/resources/tt_uncollapse.png</source>
+        <source file="resources/tt_collapse.png">https://github.com/lolol-reaper/ReaScripts/raw/7721ca80fd6567ddf5cd031be613a52f86b29a03/Track/Lolol_Track%20Tags/resources/tt_collapse.png</source>
+        <source file="resources/tt_minimize.png">https://github.com/lolol-reaper/ReaScripts/raw/7721ca80fd6567ddf5cd031be613a52f86b29a03/Track/Lolol_Track%20Tags/resources/tt_minimize.png</source>
+        <source file="resources/tt_settings.png">https://github.com/lolol-reaper/ReaScripts/raw/7721ca80fd6567ddf5cd031be613a52f86b29a03/Track/Lolol_Track%20Tags/resources/tt_settings.png</source>
+        <source file="resources/tt_type_rule.png">https://github.com/lolol-reaper/ReaScripts/raw/7721ca80fd6567ddf5cd031be613a52f86b29a03/Track/Lolol_Track%20Tags/resources/tt_type_rule.png</source>
+        <source file="resources/tt_type_selection.png">https://github.com/lolol-reaper/ReaScripts/raw/7721ca80fd6567ddf5cd031be613a52f86b29a03/Track/Lolol_Track%20Tags/resources/tt_type_selection.png</source>
+        <source file="resources/tt_type_folder.png">https://github.com/lolol-reaper/ReaScripts/raw/7721ca80fd6567ddf5cd031be613a52f86b29a03/Track/Lolol_Track%20Tags/resources/tt_type_folder.png</source>
+        <source file="README.md">https://github.com/lolol-reaper/ReaScripts/raw/7721ca80fd6567ddf5cd031be613a52f86b29a03/Track/Lolol_Track%20Tags/README.md</source>
+        <source file="README.pdf">https://github.com/lolol-reaper/ReaScripts/raw/7721ca80fd6567ddf5cd031be613a52f86b29a03/Track/Lolol_Track%20Tags/README.pdf</source>
+        <source file="lib/regex.lua">https://github.com/lolol-reaper/ReaScripts/raw/7721ca80fd6567ddf5cd031be613a52f86b29a03/Track/Lolol_Track%20Tags/lib/regex.lua</source>
+        <source file="lib/matcher.lua">https://github.com/lolol-reaper/ReaScripts/raw/7721ca80fd6567ddf5cd031be613a52f86b29a03/Track/Lolol_Track%20Tags/lib/matcher.lua</source>
+        <source file="lib/theme.lua">https://github.com/lolol-reaper/ReaScripts/raw/7721ca80fd6567ddf5cd031be613a52f86b29a03/Track/Lolol_Track%20Tags/lib/theme.lua</source>
+        <source file="lib/LICENSE-AutoColor.txt">https://github.com/lolol-reaper/ReaScripts/raw/7721ca80fd6567ddf5cd031be613a52f86b29a03/Track/Lolol_Track%20Tags/lib/LICENSE-AutoColor.txt</source>
+      </version>
+    </reapack>
+  </category>
   <metadata>
     <description><![CDATA[{\rtf1\ansi\deff0{\fonttbl{\f0 \fswiss Helvetica;}{\f1 \fmodern Courier;}}
 {\colortbl;\red255\green0\blue0;\red0\green0\blue255;}
 \widowctrl\hyphauto
 
-{\pard \ql \f0 \sa180 \li0 \fi0 \outlinelevel0 \b \fs36 lolol ReaScripts\par}
+{\pard \ql \f0 \sa180 \li0 \fi0 \outlinelevel0 \b \fs36 Lolol ReaScripts\par}
 {\pard \ql \f0 \sa180 \li0 \fi0 REAPER scripts by Laurent Lamy (lolol on the Cockos forum).\par}
 {\pard \ql \f0 \sa180 \li0 \fi0 \outlinelevel1 \b \fs32 Install with ReaPack\par}
 {\pard \ql \f0 \sa180 \li360 \fi-360 1.\tx360\tab In REAPER: {\b Extensions > ReaPack > Import repositories...}\par}
@@ -14,7 +67,7 @@
 {\pard \ql \f0 \sa180 \li360 \fi-360 3.\tx360\tab {\b Extensions > ReaPack > Browse packages}, search for the script, right-click > Install, then Apply.\sa180\par}
 {\pard \ql \f0 \sa180 \li0 \fi0 ReaPack then offers every update automatically.\par}
 {\pard \ql \f0 \sa180 \li0 \fi0 \outlinelevel1 \b \fs32 Scripts\par}
-{\pard \ql \f0 \sa0 \li360 \fi-360 \bullet \tx360\tab {\b lolol_Track Tags} (beta): show and hide groups of tracks with tags (rule tags, selection tags, folder tags). Requires SWS, js_ReaScriptAPI and ReaImGui.\sa180\par}
+{\pard \ql \f0 \sa0 \li360 \fi-360 \bullet \tx360\tab {\b Lolol_Track Tags} (beta): show and hide groups of tracks with tags (rule tags, selection tags, folder tags). Requires SWS, js_ReaScriptAPI and ReaImGui.\sa180\par}
 {\pard \ql \f0 \sa180 \li0 \fi0 \outlinelevel1 \b \fs32 Support\par}
 {\pard \ql \f0 \sa180 \li0 \fi0 These scripts are free. If you find them useful, you can support them on {\field{\*\fldinst{HYPERLINK "https://ko-fi.com/laurentlamy"}}{\fldrslt{\ul
 Ko-fi
