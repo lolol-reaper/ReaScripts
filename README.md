@@ -1,4 +1,4 @@
-# lolol ReaScripts
+# Lolol ReaScripts
 
 REAPER scripts by Laurent Lamy (lolol on the Cockos forum).
 
@@ -15,7 +15,7 @@ ReaPack then offers every update automatically.
 
 ## Scripts
 
-- **lolol_Track Tags** (beta): show and hide groups of tracks with tags (rule tags, selection tags, folder tags).
+- **Lolol_Track Tags** (beta): show and hide groups of tracks with tags (rule tags, selection tags, folder tags).
   Requires SWS, js_ReaScriptAPI and ReaImGui.
 
 ## Support
