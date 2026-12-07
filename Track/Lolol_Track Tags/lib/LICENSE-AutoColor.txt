@@ -1,3 +1,4 @@
+@noindex
 regex.lua, matcher.lua and theme.lua come unmodified from AutoColor
 https://github.com/michal-bartak/Reaper-AutoColor
 
