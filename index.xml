@@ -53,4 +53,27 @@
       </version>
     </reapack>
   </category>
+  <metadata>
+    <description><![CDATA[{\rtf1\ansi\deff0{\fonttbl{\f0 \fswiss Helvetica;}{\f1 \fmodern Courier;}}
+{\colortbl;\red255\green0\blue0;\red0\green0\blue255;}
+\widowctrl\hyphauto
+
+{\pard \ql \f0 \sa180 \li0 \fi0 \outlinelevel0 \b \fs36 lolol ReaScripts\par}
+{\pard \ql \f0 \sa180 \li0 \fi0 REAPER scripts by Laurent Lamy (lolol on the Cockos forum).\par}
+{\pard \ql \f0 \sa180 \li0 \fi0 \outlinelevel1 \b \fs32 Install with ReaPack\par}
+{\pard \ql \f0 \sa180 \li360 \fi-360 1.\tx360\tab In REAPER: {\b Extensions > ReaPack > Import repositories...}\par}
+{\pard \ql \f0 \sa180 \li360 \fi-360 2.\tx360\tab Paste this address, then click OK:\par}
+{\pard \ql \f0 \sa180 \li360 \fi0 https://github.com/lolol-reaper/ReaScripts/raw/main/index.xml\par}
+{\pard \ql \f0 \sa180 \li360 \fi-360 3.\tx360\tab {\b Extensions > ReaPack > Browse packages}, search for the script, right-click > Install, then Apply.\sa180\par}
+{\pard \ql \f0 \sa180 \li0 \fi0 ReaPack then offers every update automatically.\par}
+{\pard \ql \f0 \sa180 \li0 \fi0 \outlinelevel1 \b \fs32 Scripts\par}
+{\pard \ql \f0 \sa0 \li360 \fi-360 \bullet \tx360\tab {\b lolol_Track Tags} (beta): show and hide groups of tracks with tags (rule tags, selection tags, folder tags). Requires SWS, js_ReaScriptAPI and ReaImGui.\sa180\par}
+{\pard \ql \f0 \sa180 \li0 \fi0 \outlinelevel1 \b \fs32 Support\par}
+{\pard \ql \f0 \sa180 \li0 \fi0 These scripts are free. If you find them useful, you can support them on {\field{\*\fldinst{HYPERLINK "https://ko-fi.com/laurentlamy"}}{\fldrslt{\ul
+Ko-fi
+}}}
+.\par}
+}
+]]></description>
+  </metadata>
 </index>
