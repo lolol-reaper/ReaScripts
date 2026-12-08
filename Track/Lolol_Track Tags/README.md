@@ -5,7 +5,7 @@ The tags are shown as a vertical bar, best docked on the side of the arrange vie
 Custom version of **Track Tags** by spk77, by Laurent Lamy (lolol), with rule tags
 based on the matching engine of **AutoColor** by MaXyM. Works on Windows and Linux.
 
-Version: 0.9.0 (beta): first public release. Please report any problem in the forum thread.
+Version: 0.9.1 (beta). Questions, ideas and bug reports: [forum thread](https://forum.cockos.com/showthread.php?t=313385).
 
 ---
 

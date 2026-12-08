@@ -1,5 +1,5 @@
 -- @description Lolol_Track Tags (beta)
--- @version 0.9.0
+-- @version 0.9.1
 -- @author Laurent Lamy (lolol), based on spk77 Track Tags
 -- @provides
 --   resources/tt_uncollapse.png
@@ -16,8 +16,10 @@
 --   lib/theme.lua
 --   lib/LICENSE-AutoColor.txt
 -- @changelog
+--   0.9.1 (beta): link to the forum thread.
 --   0.9.0 (beta): first public release.
 -- @links
+--   Forum thread https://forum.cockos.com/showthread.php?t=313385
 --   Repository https://github.com/lolol-reaper/ReaScripts
 --   Original spk77 Track Tags thread https://forum.cockos.com/showthread.php?t=203446
 --   AutoColor by MaXyM https://michal-bartak.github.io/Reaper-AutoColor/
@@ -58,7 +60,7 @@
 --   https://ko-fi.com/laurentlamy
 
 local script =  {
-                  version = "0.9.0",
+                  version = "0.9.1",
                   title = "Track Tags",
                   project_filename = "",
                   project_id = nil,
