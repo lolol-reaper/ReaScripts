@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<index version="1" name="Lolol" commit="7721ca80fd6567ddf5cd031be613a52f86b29a03">
+<index version="1" name="Lolol" commit="5a6e79947b78a00b3186880f7b3b3c5b138a5f82">
   <category name="Track/Lolol_Track Tags">
     <reapack name="Lolol_Track Tags.lua" type="script" desc="Lolol_Track Tags (beta)">
       <metadata>
@@ -29,6 +29,7 @@
 {\pard \ql \f0 \sa180 \li0 \fi0 The script is free. If you find it useful, you can support it on Ko-fi: https://ko-fi.com/laurentlamy\par}
 }
 ]]></description>
+        <link rel="website" href="https://forum.cockos.com/showthread.php?t=313385">Forum thread</link>
         <link rel="website" href="https://github.com/lolol-reaper/ReaScripts">Repository</link>
         <link rel="website" href="https://forum.cockos.com/showthread.php?t=203446">Original spk77 Track Tags thread</link>
         <link rel="website" href="https://michal-bartak.github.io/Reaper-AutoColor/">AutoColor by MaXyM</link>
@@ -50,6 +51,24 @@
         <source file="lib/matcher.lua">https://github.com/lolol-reaper/ReaScripts/raw/7721ca80fd6567ddf5cd031be613a52f86b29a03/Track/Lolol_Track%20Tags/lib/matcher.lua</source>
         <source file="lib/theme.lua">https://github.com/lolol-reaper/ReaScripts/raw/7721ca80fd6567ddf5cd031be613a52f86b29a03/Track/Lolol_Track%20Tags/lib/theme.lua</source>
         <source file="lib/LICENSE-AutoColor.txt">https://github.com/lolol-reaper/ReaScripts/raw/7721ca80fd6567ddf5cd031be613a52f86b29a03/Track/Lolol_Track%20Tags/lib/LICENSE-AutoColor.txt</source>
+      </version>
+      <version name="0.9.1" author="Laurent Lamy (lolol), based on spk77 Track Tags" time="2026-12-08T20:32:32Z">
+        <changelog><![CDATA[0.9.1 (beta): link to the forum thread.
+0.9.0 (beta): first public release.]]></changelog>
+        <source main="main">https://github.com/lolol-reaper/ReaScripts/raw/5a6e79947b78a00b3186880f7b3b3c5b138a5f82/Track/Lolol_Track%20Tags/Lolol_Track%20Tags.lua</source>
+        <source file="resources/tt_uncollapse.png">https://github.com/lolol-reaper/ReaScripts/raw/5a6e79947b78a00b3186880f7b3b3c5b138a5f82/Track/Lolol_Track%20Tags/resources/tt_uncollapse.png</source>
+        <source file="resources/tt_collapse.png">https://github.com/lolol-reaper/ReaScripts/raw/5a6e79947b78a00b3186880f7b3b3c5b138a5f82/Track/Lolol_Track%20Tags/resources/tt_collapse.png</source>
+        <source file="resources/tt_minimize.png">https://github.com/lolol-reaper/ReaScripts/raw/5a6e79947b78a00b3186880f7b3b3c5b138a5f82/Track/Lolol_Track%20Tags/resources/tt_minimize.png</source>
+        <source file="resources/tt_settings.png">https://github.com/lolol-reaper/ReaScripts/raw/5a6e79947b78a00b3186880f7b3b3c5b138a5f82/Track/Lolol_Track%20Tags/resources/tt_settings.png</source>
+        <source file="resources/tt_type_rule.png">https://github.com/lolol-reaper/ReaScripts/raw/5a6e79947b78a00b3186880f7b3b3c5b138a5f82/Track/Lolol_Track%20Tags/resources/tt_type_rule.png</source>
+        <source file="resources/tt_type_selection.png">https://github.com/lolol-reaper/ReaScripts/raw/5a6e79947b78a00b3186880f7b3b3c5b138a5f82/Track/Lolol_Track%20Tags/resources/tt_type_selection.png</source>
+        <source file="resources/tt_type_folder.png">https://github.com/lolol-reaper/ReaScripts/raw/5a6e79947b78a00b3186880f7b3b3c5b138a5f82/Track/Lolol_Track%20Tags/resources/tt_type_folder.png</source>
+        <source file="README.md">https://github.com/lolol-reaper/ReaScripts/raw/5a6e79947b78a00b3186880f7b3b3c5b138a5f82/Track/Lolol_Track%20Tags/README.md</source>
+        <source file="README.pdf">https://github.com/lolol-reaper/ReaScripts/raw/5a6e79947b78a00b3186880f7b3b3c5b138a5f82/Track/Lolol_Track%20Tags/README.pdf</source>
+        <source file="lib/regex.lua">https://github.com/lolol-reaper/ReaScripts/raw/5a6e79947b78a00b3186880f7b3b3c5b138a5f82/Track/Lolol_Track%20Tags/lib/regex.lua</source>
+        <source file="lib/matcher.lua">https://github.com/lolol-reaper/ReaScripts/raw/5a6e79947b78a00b3186880f7b3b3c5b138a5f82/Track/Lolol_Track%20Tags/lib/matcher.lua</source>
+        <source file="lib/theme.lua">https://github.com/lolol-reaper/ReaScripts/raw/5a6e79947b78a00b3186880f7b3b3c5b138a5f82/Track/Lolol_Track%20Tags/lib/theme.lua</source>
+        <source file="lib/LICENSE-AutoColor.txt">https://github.com/lolol-reaper/ReaScripts/raw/5a6e79947b78a00b3186880f7b3b3c5b138a5f82/Track/Lolol_Track%20Tags/lib/LICENSE-AutoColor.txt</source>
       </version>
     </reapack>
   </category>
