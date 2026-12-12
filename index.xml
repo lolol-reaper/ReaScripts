@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<index version="1" name="Lolol" commit="4c06563ed84558058de14b0559a09cd583ec8190">
+<index version="1" name="Lolol" commit="1ada1a5dc6124a4f00dc1ed6eb44748d593e7e10">
   <category name="Track/Lolol_Track Tags">
     <reapack name="Lolol_Track Tags.lua" type="script" desc="Lolol_Track Tags (beta)">
       <metadata>
@@ -25,7 +25,7 @@
 {\pard \ql \f0 \sa180 \li0 \fi0 \outlinelevel1 \b \fs32 Credits\par}
 {\pard \ql \f0 \sa0 \li360 \fi-360 \bullet \tx360\tab spk77: original Track Tags script (based on Tracktion 6 track tags).\par}
 {\pard \ql \f0 \sa0 \li360 \fi-360 \bullet \tx360\tab Michal Bartak (MaXyM): AutoColor, matching engine and window theme (MIT license).\sa180\par}
-{\pard \ql \f0 \sa180 \li0 \fi0 See README.pdf (Help button of the tags window) for the full guide.\par}
+{\pard \ql \f0 \sa180 \li0 \fi0 Full guide: Help button of the tags window (docs/Lolol_Track Tags help.pdf).\par}
 {\pard \ql \f0 \sa180 \li0 \fi0 The script is free. If you find it useful, you can support it on Ko-fi: https://ko-fi.com/laurentlamy\par}
 }
 ]]></description>
