@@ -1,5 +1,5 @@
 -- @description Lolol_Track Tags (beta)
--- @version 0.9.2
+-- @version 0.9.3
 -- @author Laurent Lamy (lolol), based on spk77 Track Tags
 -- @provides
 --   resources/tt_uncollapse.png
@@ -16,6 +16,9 @@
 --   lib/theme.lua
 --   lib/LICENSE-AutoColor.txt
 -- @changelog
+--   0.9.3 (beta)
+--   + Help files in a docs folder (were README.md / README.pdf); the version is shown at the
+--     top of the Help window
 --   0.9.2 (beta)
 --   + Smaller tick boxes and option buttons in the Settings tab and in the header rows,
 --     the size of the ones in the tables
@@ -26,8 +29,6 @@
 --     like the other Lolol scripts
 --   + "Help" button (was "?") opens a Help window: Open PDF, and the help text; the "Help" part
 --     and the "Documentation (README)" button of the Settings tab are gone
---   + Help files in a docs folder (were README.md / README.pdf); the version is shown at the
---     top of the Help window
 --   + Tags window position and size kept between openings
 --   + Minimum size of the tags window: buttons and tab names can no longer be hidden
 --   0.9.1 (beta): link to the forum thread.
@@ -74,7 +75,7 @@
 --   https://ko-fi.com/laurentlamy
 
 local script =  {
-                  version = "0.9.2",
+                  version = "0.9.3",
                   title = "Track Tags", -- custom.153: kept: the bar is found by this title, it must differ from the tags window ("Lolol Track Tags")
                   project_filename = "",
                   project_id = nil,
