@@ -9,8 +9,8 @@
 --   resources/tt_type_rule.png
 --   resources/tt_type_selection.png
 --   resources/tt_type_folder.png
---   README.md
---   README.pdf
+--   docs/Lolol_Track Tags help.md
+--   docs/Lolol_Track Tags help.pdf
 --   lib/regex.lua
 --   lib/matcher.lua
 --   lib/theme.lua
@@ -26,6 +26,8 @@
 --     like the other Lolol scripts
 --   + "Help" button (was "?") opens a Help window: Open PDF, and the help text; the "Help" part
 --     and the "Documentation (README)" button of the Settings tab are gone
+--   + Help files in a docs folder (were README.md / README.pdf); the version is shown at the
+--     top of the Help window
 --   + Tags window position and size kept between openings
 --   + Minimum size of the tags window: buttons and tab names can no longer be hidden
 --   0.9.1 (beta): link to the forum thread.
@@ -66,7 +68,7 @@
 --   - spk77: original Track Tags script (based on Tracktion 6 track tags).
 --   - Michal Bartak (MaXyM): AutoColor, matching engine and window theme (MIT license).
 --
---   See README.pdf (Help button of the tags window) for the full guide.
+--   Full guide: Help button of the tags window (docs/Lolol_Track Tags help.pdf).
 --
 --   The script is free. If you find it useful, you can support it on Ko-fi:
 --   https://ko-fi.com/laurentlamy
@@ -874,13 +876,15 @@ end
 
 ------------------------------------------------------------
 
--- custom.95: open README.md (next to the script) with the system's default program
+-- custom.95: open the help with the system's default program
+-- custom.155: the help is in the docs folder (was README.pdf / README.md next to the script)
+local TT_HELP_BASE = "/docs/Lolol_Track Tags help"
 function open_documentation()
   -- custom.149: the PDF first (easy to read everywhere), the Markdown file if it is missing
-  local path = script.dir .. "/README.pdf"
-  if not reaper.file_exists(path) then path = script.dir .. "/README.md" end
+  local path = script.dir .. TT_HELP_BASE .. ".pdf"
+  if not reaper.file_exists(path) then path = script.dir .. TT_HELP_BASE .. ".md" end
   if not reaper.file_exists(path) then
-    reaper.ShowMessageBox("README.pdf / README.md were not found next to the script:\n" .. script.dir, "Lolol Track Tags", 0)
+    reaper.ShowMessageBox("The help was not found:\n" .. script.dir .. TT_HELP_BASE .. ".pdf", "Lolol Track Tags", 0)
     return
   end
   if reaper.CF_ShellExecute then
@@ -6322,7 +6326,7 @@ end
 
 ------------------------------------------------------------ help window (custom.153)
 -- Its own window, like the help of Lolol_Startup Actions: an Open PDF button, then the text of
--- README.md (next to the script) shown with titled sections, bullets and tables.
+-- docs/Lolol_Track Tags help.md shown with titled sections, bullets and tables (custom.155).
 local function rt_md_plain(t)
   t = t:gsub("%[([^%]]*)%]%(([^%)]*)%)", "%1"):gsub("%*%*(.-)%*%*", "%1"):gsub("`(.-)`", "%1"):gsub("\\_", "_")
   t = t:gsub("^%*(.-)%*$", "%1"):gsub("([%s%(])%*([^%*]-)%*", "%1%2")
@@ -6333,13 +6337,13 @@ local function rt_help_lines()
   local E = RuleEditor
   if E.help_lines then return E.help_lines end
   local lines = {}
-  local f = io.open(script.dir .. "/README.md", "rb")
+  local f = io.open(script.dir .. TT_HELP_BASE .. ".md", "rb")
   if f then
     local txt = f:read("*a") or ""
     f:close()
     for line in (txt .. "\n"):gmatch("([^\r\n]*)\r?\n") do lines[#lines + 1] = line end
   else
-    lines = { "README.md was not found next to the script:", "", script.dir }
+    lines = { "The help was not found:", "", script.dir .. TT_HELP_BASE .. ".md" }
   end
   E.help_lines = lines
   return lines
@@ -6364,6 +6368,12 @@ local function rt_draw_help_content(ctx, FS)
         ImGui.SeparatorText(ctx, rt_md_plain(h))
       elseif line:match("^%s*%-%-%-+%s*$") then
         ImGui.Separator(ctx)
+      elseif line:match("^%s*>") then -- custom.155: quoted note
+        ImGui.Indent(ctx, indent)
+        ImGui.PushStyleColor(ctx, ImGui.Col_Text, rt_rgba(RT_COL_DIM))
+        ImGui.TextWrapped(ctx, rt_md_plain((line:gsub("^%s*>%s?", ""))))
+        ImGui.PopStyleColor(ctx)
+        ImGui.Unindent(ctx, indent)
       elseif line:match("^%s*|") then
         if not line:match("^%s*|[%s%-:|]+|%s*$") then -- not the |---| line
           local cells = {}
@@ -6393,6 +6403,26 @@ local function rt_draw_help_content(ctx, FS)
   end
 end
 
+-- custom.155: version shown in the Help window, read once from the "@version" line of this file
+-- (so the help files never need a version number)
+local tt_header_version = nil
+local function rt_header_version()
+  if tt_header_version then return tt_header_version end
+  tt_header_version = script.version
+  local path = select(2, reaper.get_action_context())
+  local f = path and io.open(path, "rb")
+  if f then
+    for _ = 1, 40 do
+      local line = f:read("*l")
+      if not line then break end
+      local v = line:match("^%-%-%s*@version%s+(%S+)")
+      if v then tt_header_version = v break end
+    end
+    f:close()
+  end
+  return tt_header_version
+end
+
 local function rt_draw_help_window(ctx, FS)
   local E = RuleEditor
   if not E.help_open then return end
@@ -6401,10 +6431,13 @@ local function rt_draw_help_window(ctx, FS)
   local visible, open = ImGui.Begin(ctx, "Help##tt_help", true, ImGui.WindowFlags_NoCollapse)
   if visible then
     local ok, err = xpcall(function()
-      local pdf = script.dir .. "/README.pdf"
+      local pdf = script.dir .. TT_HELP_BASE .. ".pdf"
       ImGui.BeginDisabled(ctx, not reaper.file_exists(pdf))
       if theme.button("Open PDF") then open_documentation() end
       ImGui.EndDisabled(ctx)
+      ImGui.SameLine(ctx, 0, FS) -- custom.155
+      ImGui.AlignTextToFramePadding(ctx)
+      ImGui.TextColored(ctx, rt_rgba(RT_COL_DIM), "Lolol Track Tags " .. rt_header_version())
       if ImGui.BeginChild(ctx, "help_text", 0, 0, ImGui.ChildFlags_Borders) then
         local ok2, err2 = xpcall(rt_draw_help_content, debug.traceback, ctx, FS)
         ImGui.EndChild(ctx)
