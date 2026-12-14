@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<index version="1" name="Lolol" commit="72b3f8df00674b569f84f1e13fa3903c5e5908d9">
+<index version="1" name="Lolol" commit="7408d4abaeca47b4c865497b9c1bde275bcf817d">
   <category name="Track/Lolol_Track Tags">
     <reapack name="Lolol_Track Tags.lua" type="script" desc="Lolol_Track Tags (beta)">
       <metadata>
@@ -212,6 +212,18 @@
         <source file="lib/window.lua">https://github.com/lolol-reaper/ReaScripts/raw/72b3f8df00674b569f84f1e13fa3903c5e5908d9/Various/Lolol_Startup%20Actions/lib/window.lua</source>
         <source file="docs/Lolol_Startup Actions help.md">https://github.com/lolol-reaper/ReaScripts/raw/72b3f8df00674b569f84f1e13fa3903c5e5908d9/Various/Lolol_Startup%20Actions/docs/Lolol_Startup%20Actions%20help.md</source>
         <source file="docs/Lolol_Startup Actions help.pdf">https://github.com/lolol-reaper/ReaScripts/raw/72b3f8df00674b569f84f1e13fa3903c5e5908d9/Various/Lolol_Startup%20Actions/docs/Lolol_Startup%20Actions%20help.pdf</source>
+      </version>
+      <version name="0.9.1" author="Laurent Lamy (lolol)" time="2026-12-14T23:45:41Z">
+        <changelog><![CDATA[0.9.1 (beta)
++ First public version]]></changelog>
+        <source main="main">https://github.com/lolol-reaper/ReaScripts/raw/7408d4abaeca47b4c865497b9c1bde275bcf817d/Various/Lolol_Startup%20Actions/Lolol_Startup%20Actions.lua</source>
+        <source file="lib/core.lua">https://github.com/lolol-reaper/ReaScripts/raw/7408d4abaeca47b4c865497b9c1bde275bcf817d/Various/Lolol_Startup%20Actions/lib/core.lua</source>
+        <source file="lib/logic.lua">https://github.com/lolol-reaper/ReaScripts/raw/7408d4abaeca47b4c865497b9c1bde275bcf817d/Various/Lolol_Startup%20Actions/lib/logic.lua</source>
+        <source file="lib/theme.lua">https://github.com/lolol-reaper/ReaScripts/raw/7408d4abaeca47b4c865497b9c1bde275bcf817d/Various/Lolol_Startup%20Actions/lib/theme.lua</source>
+        <source file="lib/widgets.lua">https://github.com/lolol-reaper/ReaScripts/raw/7408d4abaeca47b4c865497b9c1bde275bcf817d/Various/Lolol_Startup%20Actions/lib/widgets.lua</source>
+        <source file="lib/window.lua">https://github.com/lolol-reaper/ReaScripts/raw/7408d4abaeca47b4c865497b9c1bde275bcf817d/Various/Lolol_Startup%20Actions/lib/window.lua</source>
+        <source file="docs/Lolol_Startup Actions help.md">https://github.com/lolol-reaper/ReaScripts/raw/7408d4abaeca47b4c865497b9c1bde275bcf817d/Various/Lolol_Startup%20Actions/docs/Lolol_Startup%20Actions%20help.md</source>
+        <source file="docs/Lolol_Startup Actions help.pdf">https://github.com/lolol-reaper/ReaScripts/raw/7408d4abaeca47b4c865497b9c1bde275bcf817d/Various/Lolol_Startup%20Actions/docs/Lolol_Startup%20Actions%20help.pdf</source>
       </version>
     </reapack>
   </category>
