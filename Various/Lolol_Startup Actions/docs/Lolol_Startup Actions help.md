@@ -67,7 +67,7 @@ SWS can also run an action when REAPER starts. To avoid running things twice, cl
 
 Imports the SWS global startup action into a preset:
 
-- an *Amely Suncroll Global Startup Action List*: its Arrange and MIDI lists go to the Arrange and Midi tabs, ticked and unticked as they were;
+- a *startup list script* (a script that holds an Arrange list and a MIDI list): its Arrange and MIDI lists go to the Arrange and Midi tabs, ticked and unticked as they were;
 - a custom action: its steps go to the chosen tab;
 - a single action: it goes to the chosen tab.
 
@@ -89,6 +89,6 @@ Lines are always added at the end; nothing is replaced, and actions already in t
 | File | Where |
 |---|---|
 | Presets | `presets/`, next to the script (one `.ini` file per preset) |
-| Comments of the Reaper native startup tab | `resources/startup_comments.ini`, next to the script |
+| Comments of the Reaper native startup tab | `data/startup_comments.ini`, next to the script |
 | Startup block | `Scripts/__startup.lua`, in the REAPER resource folder |
 | This help | `docs/`, next to the script |

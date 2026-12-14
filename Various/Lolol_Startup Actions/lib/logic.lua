@@ -136,7 +136,7 @@ local function read_startup_entries()
   local s = read_file(STARTUP_LUA)
   local out = {}
   if not s then return out, false end
-  local seen, in_block, in_mxm, in_comment = {}, false, false, nil
+  local seen, in_block, other, in_comment = {}, false, nil, nil
   local vars = {} -- local name = '_RS...' : the ID is listed once, the call using name is not
   local function add(e)
     if not seen[e.key] then seen[e.key] = true out[#out + 1] = e return e end
@@ -147,9 +147,10 @@ local function read_startup_entries()
         or code:match("dofile%s*%(?%s*.-['\"]([^'\"]+%.%a+)['\"]")
   end
   local function file_name(path) return path:match("([^/\\]+)$") or path end
-  -- marked blocks (this script, MXM AutoColor): shown like the other rows, "Script: <file>.lua"
-  -- from the path in their loadfile/dofile line; the marker name if there is none
-  local own_e, mxm_e, own_note = nil, nil, ""
+  -- marked blocks (this script, or any block "-- <name> BEGIN" ... "-- <name> END" written by
+  -- another script): one row each, "Script: <file>.lua" from the path in their loadfile/dofile
+  -- line; the marker name if there is none
+  local own_e, other_e, own_note = nil, nil, ""
   for _, line in ipairs(split_lines(s)) do
     if block_start(line) and not in_block then
       in_block = true
@@ -158,16 +159,19 @@ local function read_startup_entries()
       own_e = add({ name = "Lolol_Startup Actions" .. own_note,
                     ok = true, own = on, kind = "Script file", key = "Lolol_Startup Actions" })
     end
-    if line:find("MXM_AutoColor BEGIN", 1, true) then
-      in_mxm = true
-      mxm_e = add({ name = "MXM_AutoColor", ok = true, kind = "Script file", key = "MXM_AutoColor" })
+    if not in_block and not other then
+      local nm = line:match("^%s*%-%-+%s*(.-)%s+BEGIN%s*$")
+      if nm and nm ~= "" and not nm:find("Lolol_Startup Actions", 1, true) then
+        other = nm
+        other_e = add({ name = nm, ok = true, kind = "Script file", key = nm })
+      end
     end
-    if in_block or in_mxm then
+    if in_block or other then
       local f = loaded_file(line:gsub("^%s*%-*%s*", ""))
       if f and in_block and own_e and not own_e.named then
         own_e.name, own_e.named = "Script: " .. file_name(f) .. own_note, true
-      elseif f and in_mxm and mxm_e and not mxm_e.named then
-        mxm_e.name, mxm_e.named = "Script: " .. file_name(f), true
+      elseif f and other and other_e and not other_e.named then
+        other_e.name, other_e.named = "Script: " .. file_name(f), true
       end
     end
     -- block comments --[[ ... ]] (or --[==[ ... ]==]) over several lines
@@ -179,7 +183,7 @@ local function read_startup_entries()
       local eq = line:match("^%s*%-%-%[(=*)%[")
       if eq and not line:find("]" .. eq .. "]", 1, true) then in_comment, skip = eq, true end
     end
-    if not skip and not in_block and not in_mxm then
+    if not skip and not in_block and not other then
       local code = line:gsub("%-%-.*$", ""):gsub("^%s+", ""):gsub("%s+$", "")
       for v, id in code:gmatch("([%a_][%w_]*)%s*=%s*['\"](_[%w_&%.%-]+)['\"]") do vars[v] = id end
       local file = loaded_file(code)
@@ -205,17 +209,21 @@ local function read_startup_entries()
         add({ name = code, ok = true, kind = "Custom code", key = "code:" .. code })
       end
     end
-    if line:find("MXM_AutoColor END", 1, true) then in_mxm = false end
+    if other and line:match("^%s*%-%-+%s*(.-)%s+END%s*$") == other then other = nil end
     if in_block and (line:find("Lolol_Startup Actions END", 1, true) or not block_part(line)) then in_block = false end
   end
   return out, true
 end
 
 ----------------------------------------------------------------------------- old SWS startup action
--- Amely Suncroll's "Global Startup Action List N.lua": its IDs, checked or not
-local function parse_amely_list(path)
+-- Startup list script (a script holding an Arrange list "-- ID: 1" and a MIDI list "-- ID: 2"):
+-- its IDs, checked or not. nil if the file is not such a script.
+local function parse_startup_list(path)
   local s = read_file(path)
   if not s then return nil end
+  local b1 = s:match("%-%- ID: 1%s+local %w+%s*=%s*{(.-)}")
+  local b2 = s:match("%-%- ID: 2%s+local %w+%s*=%s*{(.-)}")
+  if not b1 and not b2 then return nil end
   local res = { arrange = {}, midi = {} }
   local function parse(block, into)
     if not block then return end
@@ -233,23 +241,39 @@ local function parse_amely_list(path)
       end
     end
   end
-  parse(s:match("%-%- ID: 1%s+local %w+%s*=%s*{(.-)}"), res.arrange)
-  parse(s:match("%-%- ID: 2%s+local %w+%s*=%s*{(.-)}"), res.midi)
+  parse(b1, res.arrange)
+  parse(b2, res.midi)
   return res
 end
 
--- SWS global startup action: { id, name, amely_path, active }
+-- File of a ReaScript action (_RS...), from its SCR line in reaper-kb.ini; nil if none
+local function script_file_of(id)
+  if not id or not id:match("^_RS") then return nil end
+  local s = read_file(RES .. "/reaper-kb.ini")
+  if not s then return nil end
+  local key = id:gsub("^_", "")
+  for line in (s .. "\n"):gmatch("([^\r\n]*)\r?\n") do
+    local k, rest = line:match('^SCR %S+ %S+ (%S+) "[^"]*"%s*(.-)%s*$')
+    if k == key and rest ~= "" then
+      local p = rest:match('^"(.*)"$') or rest
+      if not (p:match("^/") or p:match("^%a:[/\\]")) then p = RES .. "/Scripts/" .. p end
+      return p
+    end
+  end
+  return nil
+end
+
+-- SWS global startup action: { id, name, list_path, active }
 local function sws_startup_info()
   local s = read_file(RES .. "/S&M.ini")
   local id = s and s:match("[\r\n]GlobalStartupAction=([^\r\n]*)")
   if not id or id:match("^%s*$") then return nil end
   local info = { id = id, name = action_name(id, SEC_MAIN) or id }
-  local n = info.name:match("Global Startup Action List (%d+)")
-  if n then
-    info.amely_path = RES .. "/Scripts/Academic-Scripts/Other/Global Startup Action Tool/List/"
-                   .. "Amely Suncroll Global Startup Action List " .. n .. ".lua"
-    local l = parse_amely_list(info.amely_path)
-    if l then info.active = count_on(l.arrange) + count_on(l.midi) end
+  local path = script_file_of(id)
+  local l = path and parse_startup_list(path)
+  if l then
+    info.list_path = path
+    info.active = count_on(l.arrange) + count_on(l.midi)
   end
   return info
 end
@@ -583,7 +607,9 @@ local function init_data()
     if not find_profile(S.D, S.cur) then S.cur = S.D.profiles[1].name end
     return
   end
-  S.D = { profiles = { { name = "Home", arrange = {}, midi = {} } }, startup_comments = {} }
+  -- no preset yet: an empty "Home" (the comments of the native startup tab are kept)
+  S.D = S.D or { startup_comments = {}, startup_names = {} }
+  S.D.profiles = { { name = "Home", arrange = {}, midi = {} } }
   S.cur = "Home"
   -- first run on this computer: the only preset is the one that runs at startup
   if startup_profile_name() == "" then set_startup_profile_name("Home") end
@@ -624,12 +650,10 @@ local function sws_import_source()
     prev = true
   end
   local src = { label = name .. (prev and "   (previous, cleared)" or ""), arrange = {}, midi = {} }
-  local n = name:match("Global Startup Action List (%d+)")
-  local amely = n and (RES .. "/Scripts/Academic-Scripts/Other/Global Startup Action Tool/List/"
-                     .. "Amely Suncroll Global Startup Action List " .. n .. ".lua")
-  local l = amely and parse_amely_list(amely)
+  local path = script_file_of(id)
+  local l = path and parse_startup_list(path)
   if l then
-    src.kind = "Amely list"
+    src.kind = "startup list"
     src.arrange, src.midi = l.arrange, l.midi
     return src
   end

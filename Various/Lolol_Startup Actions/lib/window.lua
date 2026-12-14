@@ -598,7 +598,7 @@ function draw_settings_sws(FS)
     status_mark(false, true)
     ImGui.AlignTextToFramePadding(ctx)
     ImGui.TextColored(ctx, rgba(COL_WARN), "SWS global startup action: " .. sws.name)
-    if sws.amely_path and sws.active == 0 then
+    if sws.list_path and sws.active == 0 then
       ImGui.TextColored(ctx, rgba(COL_DIM), "Its list has nothing checked, so it runs nothing; it is not needed any more.")
     end
   end
@@ -662,7 +662,7 @@ function draw_settings_import(FS)
   else
     local n = src.steps and #src.steps or (#src.arrange + #src.midi)
     ImGui.TextColored(ctx, rgba(COL_DIM), src.label .. "   (" .. src.kind .. ": " .. n .. " action(s))")
-    if src.kind == "Amely list" then
+    if src.kind == "startup list" then
       ImGui.TextColored(ctx, rgba(COL_DIM), "Its Arrange and MIDI lists go to the Arrange and Midi tabs; checked and unchecked are kept.")
     end
     ImGui.BeginDisabled(ctx, not target or n == 0)
@@ -761,7 +761,7 @@ SWS can also run an action when REAPER starts. To avoid running things twice, cl
 
 Imports the SWS global startup action into a preset:
 
-- an *Amely Suncroll Global Startup Action List*: its Arrange and MIDI lists go to the Arrange and Midi tabs, ticked and unticked as they were;
+- a *startup list script* (a script that holds an Arrange list and a MIDI list): its Arrange and MIDI lists go to the Arrange and Midi tabs, ticked and unticked as they were;
 - a custom action: its steps go to the chosen tab;
 - a single action: it goes to the chosen tab.
 
@@ -783,7 +783,7 @@ Lines are always added at the end; nothing is replaced, and actions already in t
 | File | Where |
 |---|---|
 | Presets | `presets/`, next to the script (one `.ini` file per preset) |
-| Comments of the Reaper native startup tab | `resources/startup_comments.ini`, next to the script |
+| Comments of the Reaper native startup tab | `data/startup_comments.ini`, next to the script |
 | Startup block | `Scripts/__startup.lua`, in the REAPER resource folder |
 | This help | `docs/`, next to the script |
 ]]
@@ -929,9 +929,9 @@ local function draw(FS)
       msgs[#msgs + 1] = "No preset runs at startup on this computer: tick \"Run this preset when REAPER starts\" under the preset list."
     end
     local sws = S.status.sws
-    if sws and sws.amely_path and sws.active and sws.active > 0 then
+    if sws and sws.list_path and sws.active and sws.active > 0 then
       msgs[#msgs + 1] = "SWS startup also runs " .. sws.active .. " action(s): see the Settings tab, so nothing runs twice."
-    elseif sws and not sws.amely_path then
+    elseif sws and not sws.list_path then
       msgs[#msgs + 1] = "SWS startup also runs an action: see the Settings tab, so nothing runs twice."
     end
     for _, msg in ipairs(msgs) do

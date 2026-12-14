@@ -6,8 +6,8 @@ local SCRIPT_PATH = debug.getinfo(1, "S").source:gsub("^@", "")
 local SCRIPT_DIR  = SCRIPT_PATH:match("^(.*)[/\\]") or "."
 local RES         = reaper.GetResourcePath()
 local PRESET_DIR  = SCRIPT_DIR .. "/presets"                         -- one .ini file per preset
-local COMMENTS_FILE = SCRIPT_DIR .. "/resources/startup_comments.ini" -- comments of the native startup tab
-local OLD_DATA_FILE = SCRIPT_DIR .. "/resources/profiles.ini"         -- before 1.7.0 (moved to presets/)
+local DATA_DIR    = SCRIPT_DIR .. "/data"                            -- data of the user
+local COMMENTS_FILE = DATA_DIR .. "/startup_comments.ini"            -- comments of the native startup tab
 local STARTUP_LUA = RES .. "/Scripts/__startup.lua"
 local EXT         = "Lolol_Startup Actions"
 local BLOCK_BEGIN = "-- Lolol_Startup Actions BEGIN"
@@ -73,18 +73,16 @@ end
   #format=2
   arrange=1|_RS...|my comment|Script: something.lua
   midi=0|_S&M_ME_PIANO_CYCLACTION14||Custom ACycle: ...
-  resources/startup_comments.ini: startup_comment=<id>|<text>, startup_name=<id>|<action name>
-  Before 1.7.0 every preset was a [block] of resources/profiles.ini (format 1 had no comment field)
+  data/startup_comments.ini: startup_comment=<id>|<text>, startup_name=<id>|<action name>
 ]]
 local uid_counter = 0
 local function new_uid() uid_counter = uid_counter + 1 return uid_counter end
 
--- Rows "arrange=..." / "midi=..." of a preset (v2: with the comment field)
-local function parse_row(cur, line, v2)
+-- Rows "arrange=..." / "midi=..." of a preset: on|id|comment|action name
+local function parse_row(cur, line)
   local key, on, id, rest = line:match("^(%a+)=([01])|([^|]*)|?(.*)$")
   if key and (key == "arrange" or key == "midi") and id ~= "" then
-    local comment, label = "", rest
-    if v2 then comment, label = rest:match("^([^|]*)|?(.*)$") end
+    local comment, label = rest:match("^([^|]*)|?(.*)$")
     local t = cur[key]
     t[#t + 1] = { uid = new_uid(), on = on == "1", id = id, name = label or "", comment = comment or "" }
   end
@@ -94,28 +92,6 @@ local function lines_of(s)
   local t = {}
   for line in (s .. "\n"):gmatch("([^\r\n]*)\r?\n") do t[#t + 1] = line end
   return t
-end
-
--- Old single file (before 1.7.0)
-local function load_old_data()
-  local s = read_file(OLD_DATA_FILE)
-  if not s then return nil end
-  local D = { profiles = {}, startup_comments = {} }
-  local cur
-  local v2 = s:find("#format=2", 1, true) ~= nil
-  for _, line in ipairs(lines_of(s)) do
-    local name = line:match("^%[(.*)%]%s*$")
-    local sc_id, sc_text = line:match("^startup_comment=([^|]+)|(.*)$")
-    if sc_id then
-      D.startup_comments[sc_id] = sc_text
-    elseif name then
-      cur = { name = name, arrange = {}, midi = {} }
-      D.profiles[#D.profiles + 1] = cur
-    elseif cur then
-      parse_row(cur, line, v2)
-    end
-  end
-  return D
 end
 
 local function preset_files()
@@ -132,25 +108,14 @@ local function preset_files()
   return out
 end
 
-local save_data
-
 local function load_data()
-  local names = preset_files()
-  if #names == 0 then
-    -- first launch of 1.7.0: the profiles of resources/profiles.ini become presets
-    local old = load_old_data()
-    if old and #old.profiles > 0 and save_data(old) then
-      os.rename(OLD_DATA_FILE, SCRIPT_DIR .. "/resources/profiles (before presets).ini")
-      return old
-    end
-    return nil
-  end
+  local names = preset_files() -- none at the first launch: D.profiles stays empty
   local D = { profiles = {}, startup_comments = {}, startup_names = {} }
   for _, name in ipairs(names) do
     local s = read_file(PRESET_DIR .. "/" .. name .. ".ini")
     if s then
       local cur = { name = name, arrange = {}, midi = {} }
-      for _, line in ipairs(lines_of(s)) do parse_row(cur, line, true) end
+      for _, line in ipairs(lines_of(s)) do parse_row(cur, line) end
       D.profiles[#D.profiles + 1] = cur
     end
   end
@@ -177,9 +142,9 @@ local function write_file(path, text)
   return os.rename(tmp, path) and true or false
 end
 
-function save_data(D)
+local function save_data(D)
   reaper.RecursiveCreateDirectory(PRESET_DIR, 0)
-  reaper.RecursiveCreateDirectory(SCRIPT_DIR .. "/resources", 0)
+  reaper.RecursiveCreateDirectory(DATA_DIR, 0)
   local ok, keep = true, {}
   for _, p in ipairs(D.profiles) do
     local out = { "# Lolol Startup Actions preset", "#format=2" }
