@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<index version="1" name="Lolol" commit="bf0be39dfd50206b0af9fb42682ddc3146bf2253">
+<index version="1" name="Lolol" commit="c621a93f2153de654aba5d33b84c66c805c4bfda">
   <category name="Track/Lolol_Track Tags">
     <reapack name="Lolol_Track Tags.lua" type="script" desc="Lolol_Track Tags (beta)">
       <metadata>
@@ -132,6 +132,49 @@
         <source file="lib/matcher.lua">https://github.com/lolol-reaper/ReaScripts/raw/bf0be39dfd50206b0af9fb42682ddc3146bf2253/Track/Lolol_Track%20Tags/lib/matcher.lua</source>
         <source file="lib/theme.lua">https://github.com/lolol-reaper/ReaScripts/raw/bf0be39dfd50206b0af9fb42682ddc3146bf2253/Track/Lolol_Track%20Tags/lib/theme.lua</source>
         <source file="lib/LICENSE-AutoColor.txt">https://github.com/lolol-reaper/ReaScripts/raw/bf0be39dfd50206b0af9fb42682ddc3146bf2253/Track/Lolol_Track%20Tags/lib/LICENSE-AutoColor.txt</source>
+      </version>
+      <version name="0.9.31" author="Laurent Lamy (lolol), based on spk77 Track Tags" time="2026-12-14T11:50:02Z">
+        <changelog><![CDATA[0.9.31 (beta)
++ Tags window: ONE "Tags" tab for every tag and separator of the bar, in the bar order.
+  "Show in this list": Rule tags / Selection tags / Folder tags
++ Add buttons: + Rule tag, + Selection tag, + Folder tags, + Separator (under the selected
+  row); "Remove selected" button (also the Delete key)
++ Rows can be moved (drag the grip, manual sorting); the bar follows, and the reverse
++ Several rows can be selected and edited together; row menu (right-click or ...):
+  select the tracks, duplicate, copy as selection tag, update, remove
++ Name column: drawn like the tag in the bar; it keeps its width when the window is
+  resized (drag its edge to change it), only Pattern / Tracks follows the window
++ Tracks of the selection and folder tags in a greyed field (set automatically)
++ Colour column: a colour of its own for any tag, or back to the colour of its tracks
++ Separators: a Visible box in the Tags window; "Remove all separators" removed from the
+  bar menu (select them in the Tags window and remove them there)
++ Match modes: Contains / Glob / Regex
++ Tag names on the left of the bar buttons (new default); Settings > Buttons > Tag text in
+  the bar: Left / Centred
++ Menus: New tag > Rule tag... / Selection tag / Folder tags; tag menu: "Update from the
+  selected tracks", "Edit rule..."
++ One undo history for the window and the bar (Undo / Redo, Ctrl+Z / Ctrl+Shift+Z)
++ Default configuration (Settings > Configuration): its tags are given to every project
+  that has no tags yet
++ Moving tags needs manual sorting: the bar no longer switches to it by itself
++ Duplicates are named "DRUMS 2", "DRUMS 3"...
++ Faster and lighter with many tags and tracks; unused code removed
+# Fix: the + track button (and a tag) could stop answering clicks when a hidden folder tag
+  had been at the same place in the bar]]></changelog>
+        <source main="main">https://github.com/lolol-reaper/ReaScripts/raw/c621a93f2153de654aba5d33b84c66c805c4bfda/Track/Lolol_Track%20Tags/Lolol_Track%20Tags.lua</source>
+        <source file="resources/tt_uncollapse.png">https://github.com/lolol-reaper/ReaScripts/raw/c621a93f2153de654aba5d33b84c66c805c4bfda/Track/Lolol_Track%20Tags/resources/tt_uncollapse.png</source>
+        <source file="resources/tt_collapse.png">https://github.com/lolol-reaper/ReaScripts/raw/c621a93f2153de654aba5d33b84c66c805c4bfda/Track/Lolol_Track%20Tags/resources/tt_collapse.png</source>
+        <source file="resources/tt_minimize.png">https://github.com/lolol-reaper/ReaScripts/raw/c621a93f2153de654aba5d33b84c66c805c4bfda/Track/Lolol_Track%20Tags/resources/tt_minimize.png</source>
+        <source file="resources/tt_settings.png">https://github.com/lolol-reaper/ReaScripts/raw/c621a93f2153de654aba5d33b84c66c805c4bfda/Track/Lolol_Track%20Tags/resources/tt_settings.png</source>
+        <source file="resources/tt_type_rule.png">https://github.com/lolol-reaper/ReaScripts/raw/c621a93f2153de654aba5d33b84c66c805c4bfda/Track/Lolol_Track%20Tags/resources/tt_type_rule.png</source>
+        <source file="resources/tt_type_selection.png">https://github.com/lolol-reaper/ReaScripts/raw/c621a93f2153de654aba5d33b84c66c805c4bfda/Track/Lolol_Track%20Tags/resources/tt_type_selection.png</source>
+        <source file="resources/tt_type_folder.png">https://github.com/lolol-reaper/ReaScripts/raw/c621a93f2153de654aba5d33b84c66c805c4bfda/Track/Lolol_Track%20Tags/resources/tt_type_folder.png</source>
+        <source file="docs/Lolol_Track Tags help.md">https://github.com/lolol-reaper/ReaScripts/raw/c621a93f2153de654aba5d33b84c66c805c4bfda/Track/Lolol_Track%20Tags/docs/Lolol_Track%20Tags%20help.md</source>
+        <source file="docs/Lolol_Track Tags help.pdf">https://github.com/lolol-reaper/ReaScripts/raw/c621a93f2153de654aba5d33b84c66c805c4bfda/Track/Lolol_Track%20Tags/docs/Lolol_Track%20Tags%20help.pdf</source>
+        <source file="lib/regex.lua">https://github.com/lolol-reaper/ReaScripts/raw/c621a93f2153de654aba5d33b84c66c805c4bfda/Track/Lolol_Track%20Tags/lib/regex.lua</source>
+        <source file="lib/matcher.lua">https://github.com/lolol-reaper/ReaScripts/raw/c621a93f2153de654aba5d33b84c66c805c4bfda/Track/Lolol_Track%20Tags/lib/matcher.lua</source>
+        <source file="lib/theme.lua">https://github.com/lolol-reaper/ReaScripts/raw/c621a93f2153de654aba5d33b84c66c805c4bfda/Track/Lolol_Track%20Tags/lib/theme.lua</source>
+        <source file="lib/LICENSE-AutoColor.txt">https://github.com/lolol-reaper/ReaScripts/raw/c621a93f2153de654aba5d33b84c66c805c4bfda/Track/Lolol_Track%20Tags/lib/LICENSE-AutoColor.txt</source>
       </version>
     </reapack>
   </category>
