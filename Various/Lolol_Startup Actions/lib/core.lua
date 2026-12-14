@@ -1,5 +1,6 @@
+-- @noindex
 local MODE = ... -- "startup" when called from __startup.lua, nil when run as an action
-local VERSION = "0.9.1"
+local VERSION = "0.9.0"
 
 ----------------------------------------------------------------------------- paths
 local SCRIPT_PATH = debug.getinfo(1, "S").source:gsub("^@", "")

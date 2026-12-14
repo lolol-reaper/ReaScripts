@@ -1,3 +1,4 @@
+-- @noindex
 ----------------------------------------------------------------------------- ImGui setup
 -- ReaImGui raises an error when a name it does not know is read: look optional ones up safely
 local function has(name)

@@ -1,3 +1,4 @@
+-- @noindex
 ----------------------------------------------------------------------------- __startup.lua
 -- Lines of a text, without their line endings
 local function split_lines(text)
