@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<index version="1" name="Lolol" commit="c621a93f2153de654aba5d33b84c66c805c4bfda">
+<index version="1" name="Lolol" commit="72b3f8df00674b569f84f1e13fa3903c5e5908d9">
   <category name="Track/Lolol_Track Tags">
     <reapack name="Lolol_Track Tags.lua" type="script" desc="Lolol_Track Tags (beta)">
       <metadata>
@@ -175,6 +175,43 @@
         <source file="lib/matcher.lua">https://github.com/lolol-reaper/ReaScripts/raw/c621a93f2153de654aba5d33b84c66c805c4bfda/Track/Lolol_Track%20Tags/lib/matcher.lua</source>
         <source file="lib/theme.lua">https://github.com/lolol-reaper/ReaScripts/raw/c621a93f2153de654aba5d33b84c66c805c4bfda/Track/Lolol_Track%20Tags/lib/theme.lua</source>
         <source file="lib/LICENSE-AutoColor.txt">https://github.com/lolol-reaper/ReaScripts/raw/c621a93f2153de654aba5d33b84c66c805c4bfda/Track/Lolol_Track%20Tags/lib/LICENSE-AutoColor.txt</source>
+      </version>
+    </reapack>
+  </category>
+  <category name="Various/Lolol_Startup Actions">
+    <reapack name="Lolol_Startup Actions.lua" type="script" desc="Lolol_Startup Actions (beta)">
+      <metadata>
+        <description><![CDATA[{\rtf1\ansi\deff0{\fonttbl{\f0 \fswiss Helvetica;}{\f1 \fmodern Courier;}}
+{\colortbl;\red255\green0\blue0;\red0\green0\blue255;}
+\widowctrl\hyphauto
+
+{\pard \ql \f0 \sa180 \li0 \fi0 \outlinelevel0 \b \fs36 Lolol_Startup Actions (beta)\par}
+{\pard \ql \f0 \sa180 \li0 \fi0 Runs lists of actions when REAPER starts, without SWS.\par}
+{\pard \ql \f0 \sa180 \li0 \fi0 \outlinelevel1 \b \fs32 Main features\par}
+{\pard \ql \f0 \sa0 \li360 \fi-360 \bullet \tx360\tab Arrange tab: actions run when REAPER starts, in list order.\par}
+{\pard \ql \f0 \sa0 \li360 \fi-360 \bullet \tx360\tab Midi tab: actions run the first time a MIDI editor opens in the session.\par}
+{\pard \ql \f0 \sa0 \li360 \fi-360 \bullet \tx360\tab Presets (for example Home and Stage), one file each in the presets folder, easy to copy from one computer to another. Each computer chooses the preset it runs at startup.\par}
+{\pard \ql \f0 \sa0 \li360 \fi-360 \bullet \tx360\tab Reaper native startup tab: shows, read-only, what Scripts/__startup.lua already runs.\par}
+{\pard \ql \f0 \sa0 \li360 \fi-360 \bullet \tx360\tab The script adds its own short block at the end of Scripts/__startup.lua and never changes the other lines of that file (a copy is kept first).\par}
+{\pard \ql \f0 \sa0 \li360 \fi-360 \bullet \tx360\tab Import from the SWS global startup action; several rows selected at once; undo / redo; comments; ID column.\sa180\par}
+{\pard \ql \f0 \sa180 \li0 \fi0 \outlinelevel1 \b \fs32 Requirements\par}
+{\pard \ql \f0 \sa0 \li360 \fi-360 \bullet \tx360\tab ReaImGui 0.10 or newer (ReaPack)\sa180\par}
+}
+]]></description>
+        <link rel="website" href="https://github.com/lolol-reaper/ReaScripts">Repository</link>
+        <link rel="donation" href="https://ko-fi.com/laurentlamy">Ko-fi</link>
+      </metadata>
+      <version name="0.9.0" author="Laurent Lamy (lolol)" time="2026-12-14T22:33:31Z">
+        <changelog><![CDATA[0.9.0 (beta)
++ First public version]]></changelog>
+        <source main="main">https://github.com/lolol-reaper/ReaScripts/raw/72b3f8df00674b569f84f1e13fa3903c5e5908d9/Various/Lolol_Startup%20Actions/Lolol_Startup%20Actions.lua</source>
+        <source file="lib/core.lua">https://github.com/lolol-reaper/ReaScripts/raw/72b3f8df00674b569f84f1e13fa3903c5e5908d9/Various/Lolol_Startup%20Actions/lib/core.lua</source>
+        <source file="lib/logic.lua">https://github.com/lolol-reaper/ReaScripts/raw/72b3f8df00674b569f84f1e13fa3903c5e5908d9/Various/Lolol_Startup%20Actions/lib/logic.lua</source>
+        <source file="lib/theme.lua">https://github.com/lolol-reaper/ReaScripts/raw/72b3f8df00674b569f84f1e13fa3903c5e5908d9/Various/Lolol_Startup%20Actions/lib/theme.lua</source>
+        <source file="lib/widgets.lua">https://github.com/lolol-reaper/ReaScripts/raw/72b3f8df00674b569f84f1e13fa3903c5e5908d9/Various/Lolol_Startup%20Actions/lib/widgets.lua</source>
+        <source file="lib/window.lua">https://github.com/lolol-reaper/ReaScripts/raw/72b3f8df00674b569f84f1e13fa3903c5e5908d9/Various/Lolol_Startup%20Actions/lib/window.lua</source>
+        <source file="docs/Lolol_Startup Actions help.md">https://github.com/lolol-reaper/ReaScripts/raw/72b3f8df00674b569f84f1e13fa3903c5e5908d9/Various/Lolol_Startup%20Actions/docs/Lolol_Startup%20Actions%20help.md</source>
+        <source file="docs/Lolol_Startup Actions help.pdf">https://github.com/lolol-reaper/ReaScripts/raw/72b3f8df00674b569f84f1e13fa3903c5e5908d9/Various/Lolol_Startup%20Actions/docs/Lolol_Startup%20Actions%20help.pdf</source>
       </version>
     </reapack>
   </category>
