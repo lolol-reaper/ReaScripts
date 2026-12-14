@@ -1,5 +1,5 @@
 -- @description Lolol_Track Tags (beta)
--- @version 0.9.3
+-- @version 0.9.31
 -- @author Laurent Lamy (lolol), based on spk77 Track Tags
 -- @provides
 --   resources/tt_uncollapse.png
@@ -16,23 +16,33 @@
 --   lib/theme.lua
 --   lib/LICENSE-AutoColor.txt
 -- @changelog
---   0.9.3 (beta)
---   + Help files in a docs folder (were README.md / README.pdf); the version is shown at the
---     top of the Help window
---   0.9.2 (beta)
---   + Smaller tick boxes and option buttons in the Settings tab and in the header rows,
---     the size of the ones in the tables
---   + Settings tab: Help and Close stay visible when the window is made lower
---   # Fix: "attempt to index a nil value (field 'active_element')" when the mouse button was
---     released after resizing the window with its grip, or after a click on no element
---   + Tags window called "Lolol Track Tags"; text size 13 and lower table rows and sliders,
---     like the other Lolol scripts
---   + "Help" button (was "?") opens a Help window: Open PDF, and the help text; the "Help" part
---     and the "Documentation (README)" button of the Settings tab are gone
---   + Tags window position and size kept between openings
---   + Minimum size of the tags window: buttons and tab names can no longer be hidden
---   0.9.1 (beta): link to the forum thread.
---   0.9.0 (beta): first public release.
+--   0.9.31 (beta)
+--   + Tags window: ONE "Tags" tab for every tag and separator of the bar, in the bar order.
+--     "Show in this list": Rule tags / Selection tags / Folder tags
+--   + Add buttons: + Rule tag, + Selection tag, + Folder tags, + Separator (under the selected
+--     row); "Remove selected" button (also the Delete key)
+--   + Rows can be moved (drag the grip, manual sorting); the bar follows, and the reverse
+--   + Several rows can be selected and edited together; row menu (right-click or ...):
+--     select the tracks, duplicate, copy as selection tag, update, remove
+--   + Name column: drawn like the tag in the bar; it keeps its width when the window is
+--     resized (drag its edge to change it), only Pattern / Tracks follows the window
+--   + Tracks of the selection and folder tags in a greyed field (set automatically)
+--   + Colour column: a colour of its own for any tag, or back to the colour of its tracks
+--   + Separators: a Visible box in the Tags window; "Remove all separators" removed from the
+--     bar menu (select them in the Tags window and remove them there)
+--   + Match modes: Contains / Glob / Regex
+--   + Tag names on the left of the bar buttons (new default); Settings > Buttons > Tag text in
+--     the bar: Left / Centred
+--   + Menus: New tag > Rule tag... / Selection tag / Folder tags; tag menu: "Update from the
+--     selected tracks", "Edit rule..."
+--   + One undo history for the window and the bar (Undo / Redo, Ctrl+Z / Ctrl+Shift+Z)
+--   + Default configuration (Settings > Configuration): its tags are given to every project
+--     that has no tags yet
+--   + Moving tags needs manual sorting: the bar no longer switches to it by itself
+--   + Duplicates are named "DRUMS 2", "DRUMS 3"...
+--   + Faster and lighter with many tags and tracks; unused code removed
+--   # Fix: the + track button (and a tag) could stop answering clicks when a hidden folder tag
+--     had been at the same place in the bar
 -- @links
 --   Forum thread https://forum.cockos.com/showthread.php?t=313385
 --   Repository https://github.com/lolol-reaper/ReaScripts
@@ -75,16 +85,14 @@
 --   https://ko-fi.com/laurentlamy
 
 local script =  {
-                  version = "0.9.3",
-                  title = "Track Tags", -- custom.153: kept: the bar is found by this title, it must differ from the tags window ("Lolol Track Tags")
+                  version = "0.9.31",
+                  title = "Track Tags",
                   project_filename = "",
                   project_id = nil,
                   win_id = -1,
-                  guid = "",
-                  debug = false
+                  guid = ""
                 }
 script.os = reaper.GetOS()
--- custom.35: folder of this script; lib/ (AutoColor modules) and presets/ (rule sets) sit next to it
 script.dir = (select(2, reaper.get_action_context()) or ""):match("^(.*)[/\\]") or (reaper.GetResourcePath() .. "/Scripts")
 package.path = script.dir .. "/lib/?.lua;" .. package.path
 if not reaper.file_exists(script.dir .. "/lib/matcher.lua") then
@@ -92,18 +100,15 @@ if not reaper.file_exists(script.dir .. "/lib/matcher.lua") then
     .. "Reinstall the script with ReaPack, or copy the whole script folder (with lib and resources).", "Lolol Track Tags", 0)
   return
 end
--- custom.14: OS families (REAPER returns e.g. "Win64", "OSX64", "macOS-arm64", "linux-x86_64", "Other")
 script.is_windows = script.os:find("Win") ~= nil
 script.is_mac = script.os:find("OSX") ~= nil or script.os:find("macOS") ~= nil
--- custom.122: Verdana is usually missing on Linux: use DejaVu Sans there (the saved setting is not changed)
+-- Verdana is usually missing on Linux: use DejaVu Sans there (the saved setting is not changed)
 function tt_font(name)
   if name == "Verdana" and not script.is_windows and not script.is_mac then return "DejaVu Sans" end
   return name
 end
 script.is_linux = not script.is_windows and not script.is_mac
 
--- custom.27: SAFETY NET (live use). Count PreventUIRefresh calls so that, if the
--- script ever stops on an error, REAPER's display is never left frozen.
 local real_PreventUIRefresh = reaper.PreventUIRefresh
 local prevent_ui_depth = 0
 reaper.PreventUIRefresh = function(n)
@@ -111,11 +116,9 @@ reaper.PreventUIRefresh = function(n)
   return real_PreventUIRefresh(n)
 end
 
--- custom.14: script-drawn resize grip (Linux only; Windows uses JS_Window_AttachResizeGrip)
 local resize_grip = { size = 14, active = false, min_w = 60, min_h = 40 }
 
 local GUI = {
-              last_hovered_element = {},
               dock = 0,
               x = 0,
               y = 0,
@@ -136,48 +139,40 @@ local GUI = {
 
             }
 
--- Drag and drop docking
 if script.os == "OSX32" or script.os == "OSX64" then
-  GUI.reaper_titlebar_h = 22+8 -- reaper's title bar height on macOS is 22 pixels?
+  GUI.reaper_titlebar_h = 22+8
 else
-  GUI.reaper_titlebar_h = 0 -- other OSes: dock when window is at the top of screen
+  GUI.reaper_titlebar_h = 0
 end
 
 GUI.elements =  {
                   buttons = {folder_type = {}, selection_type = {}},
-                  panes = {folder_btns = {0,0,0,0}, selection_btns = {0,0,0,0}},
                   extra_buttons = {}, edit_boxes = {}, frames = {}
                 }
 
 local Element = {}
 
 local main_menu =  {
-                str = "",
                 quit = false,
                 show_only_tagged_tracks = true,
-                button_ordering = 1, -- 1=by track index, 2=alphabetically, 3=manual
+                button_ordering = 1,
                 use_track_color = true,
                 show_closest_parent = false,
-                auto_create_folder_tags = false, -- custom.13 legacy field; automatic recreation disabled
+                auto_create_folder_tags = false,
                 show_titlebar = false,
-                show_search_box = true, -- custom.127: factory default on
-                show_folder_buttons = true, -- custom.40; custom.127: factory default on
-                show_master_button = true, -- custom.42; custom.127: factory default on
-                show_track_count = false, -- custom.52
-                show_type_icons = true, -- custom.133: kind icon (pill) on the tags
-                show_plus_button = true, -- custom.137: "+ track name" button (new tag from the selection)
-                bar_bg_custom = false, -- custom.150: own background colour for the bar (false = theme)
-                bar_bg_color = 0x202020, -- custom.150: that colour (0xRRGGBB)
-                keep_pinned_visible = true, -- custom.71
-                show_all_button = true, -- custom.76
-                all_paused = false -- custom.76
+                show_search_box = true,
+                show_folder_buttons = true,
+                show_master_button = true,
+                show_track_count = false,
+                show_type_icons = true,
+                tag_text_left = true,
+                show_plus_button = true,
+                bar_bg_custom = false,
+                bar_bg_color = 0x202020,
+                keep_pinned_visible = true,
+                show_all_button = true,
+                all_paused = false
               }
-
-local button_menu = {
-                      str = "",
-                      show_in_tcp = true,
-                      show_in_mcp = true
-                    }
 
 local mouse = {
                 cap = 0,
@@ -216,7 +211,6 @@ local char
 local GetProjectStateChangeCount = reaper.GetProjectStateChangeCount
 local curr_proj_id, curr_proj_file_name
 local proj_change_count, last_proj_change_count = -1, -1
-local tooltip_text, last_tooltip_text = "", ""
 local first_selected_track = -1
 local last_selected_track = -1
 
@@ -228,15 +222,14 @@ default_values.buttons =  {
                             start_x = 8,
                             start_y = 8,
                             w = 80,
-                            h = 1.2,              -- times font_size
+                            h = 1.2,
                             min_w = 48,
                             min_h = 14,
-                            pad_x = 5,            -- x space between buttons
-                            pad_y = 5,            -- y space between buttons
+                            pad_x = 5,
+                            pad_y = 5,
                             edge_radius = 30,
                             edge_thickness = 2,
 
-                            -- Tracktion 6 track tags colors
                             off_bg_col_r = 112/255,
                             off_bg_col_g = 124/255,
                             off_bg_col_b = 137/255,
@@ -249,9 +242,9 @@ default_values.buttons =  {
                           }
 
 local properties = {}
-properties.buttons = {} -- will have the same keys as "default_values.buttons" (see "init" function)
+properties.buttons = {}
 
-local initial_track_visibility_states = {} -- store initial track visibility states (populated in "init" function)
+local initial_track_visibility_states = {}
 
 local abs = math.abs
 local floor = math.floor
@@ -259,14 +252,11 @@ local max = math.max
 local sqrt = math.sqrt
 local string_len = string.len
 local string_sub = string.sub
-local string_gsub = string.gsub
-local string_find = string.find
 local reaper = reaper
 local EnumProjects = reaper.EnumProjects
 local screen_left, screen_top, screen_right, screen_bottom = reaper.my_getViewport(0, 0, 0, 0, 0, 0, 0, 0, true)
 
--- custom.2-exp: monitor-aware helpers.
--- my_getViewport() selects the monitor that best matches the supplied source rectangle.
+-- monitor-aware helpers
 local function get_monitor_workarea_for_rect(x, y, w, h)
   x, y, w, h = x or 0, y or 0, w or 1, h or 1
   return reaper.my_getViewport(0, 0, 0, 0, x, y, x+w, y+h, true)
@@ -289,7 +279,6 @@ local function same_monitor_rect(l1, t1, r1, b1, l2, t2, r2, b2)
   return l1 == l2 and t1 == t2 and r1 == r2 and b1 == b2
 end
 
--- Static elements
 local search_box = {}
 local main_frame = {}
 
@@ -300,10 +289,6 @@ local Tracks = {}
 
 ------------------------------------------------------------
 function Tracks:get_name(track, default_name)
--- Returns:
---   track name (if the track is named)
---   default_name (if default_name is passed to the function and the track isn't named)
---   track number (if default_name is not passed to the function and the track isn't named)
   if track then
     local retval, tr_name = reaper.GetSetMediaTrackInfo_String(track, "P_NAME", "", false)
     if retval then
@@ -408,7 +393,6 @@ function Pickle:ref_(t)
   return ref
 end
 ----------------------------------------------
--- unpickle
 ----------------------------------------------
 function unpickle(s)
   if type(s) ~= "string" then error("can't unpickle a "..type(s)..", only strings") end
@@ -438,7 +422,7 @@ function shallow_copy(orig)
     for orig_key, orig_value in pairs(orig) do
       copy[orig_key] = orig_value
     end
-  else -- number, string, boolean, etc
+  else
     copy = orig
   end
   return copy
@@ -447,26 +431,10 @@ end
 ------------------------------------------------------------
 
 ------------------------------------------------------------
-function get_project_filename(proj)
-  local ret, proj_filename = reaper.EnumProjects(-1, "")
-  if ret then
-    return proj_filename
-  end
-  return ret
-end
-
-------------------------------------------------------------
-function msg(m)
-  if script.debug then
-    reaper.ShowConsoleMsg(tostring(m) .. "\n")
-  end
-end
-
-------------------------------------------------------------
 function scroll_to_track(track_id, relative_y_pos, include_envelopes)
-  relative_y_pos = relative_y_pos or 0 -- default position is "top"
+  relative_y_pos = relative_y_pos or 0
   local p = "I_WNDH"
-  if not include_envelopes then -- include envelope lane heights
+  if not include_envelopes then
     p = "I_TCPH"
   end
 
@@ -502,17 +470,17 @@ end
 ------------------------------------------------------------
 function setCursorContext()
   local selectedEnv = nil
-  local lastCursorContext = reaper.GetCursorContext2(true) -- 0=TCP, 1=items (arrange view), 2=envelopes, -1=unknown
-  if lastCursorContext < 0 then -- unknown
-    lastCursorContext = 1 -- if unknown, focus will be set to arrange view
-  elseif lastCursorContext == 2 then -- envelope
+  local lastCursorContext = reaper.GetCursorContext2(true)
+  if lastCursorContext < 0 then
+    lastCursorContext = 1
+  elseif lastCursorContext == 2 then
     selectedEnv = reaper.GetSelectedEnvelope(0)
   end
   reaper.SetCursorContext(lastCursorContext, selectedEnv)
 end
 
 ------------------------------------------------------------
-function set_all_tracks_visible(visibility) -- 1 -> show all, 0 -> hide all
+function set_all_tracks_visible(visibility)
   visibility = visibility or 1
   reaper.PreventUIRefresh(1)
   for i=1, reaper.CountTracks(0) do
@@ -527,11 +495,6 @@ function set_all_tracks_visible(visibility) -- 1 -> show all, 0 -> hide all
 end
 
 ------------------------------------------------------------
--- custom.32: sort with a fixed tie-break (name, then id). Lua's table.sort is
--- not stable, so two tags with the same first track (or the same name) used to
--- swap places from one sort to the next.
--- custom.128: a tag whose first track no longer exists (deleted, or another project while a
--- project is being opened) goes to the end instead of stopping the script.
 local function tag_first_track_index(t)
   local tr = t.tracks and t.tracks[1]
   if tr and reaper.ValidatePtr2(0, tr, "MediaTrack*") then
@@ -557,9 +520,6 @@ end
 
 function sort_buttons()
   local order = ""
-  -- custom.19: 1 = track index, 2 = alphabetical, 3 = manual.
-  -- In manual mode the arrays are kept by track index; that base order only
-  -- decides where tags not yet placed by hand (new tags) appear.
   if main_menu.button_ordering == 2 then
     order = "alphabetical"
   else
@@ -575,22 +535,19 @@ function sort_buttons()
   if #f_btns > 1 then
     local tr
     for i=1, #f_btns do
-      tr = f_btns[i].tracks[1] -- parent track
+      tr = f_btns[i].tracks[1]
       if not tr then
         break
       end
     end
     if tr then
       if order == "track index" then
-        table.sort(f_btns, tag_order_by_track) -- custom.32
+        table.sort(f_btns, tag_order_by_track)
       elseif order == "alphabetical" then
-        table.sort(f_btns, tag_order_by_name) -- custom.32
+        table.sort(f_btns, tag_order_by_name)
       end
     end
   end
-  -- custom.18: separators live in selection_type too and have no track, which made
-  -- the original loop give up and leave custom tags unsorted. Sort the tags only;
-  -- separators are drawn after their anchored tag anyway, so keep them at the end.
   if #s_btns > 1 then
     local tags, others = {}, {}
     for i = 1, #s_btns do
@@ -602,9 +559,9 @@ function sort_buttons()
       end
     end
     if order == "track index" then
-      table.sort(tags, tag_order_by_track) -- custom.32
+      table.sort(tags, tag_order_by_track)
     elseif order == "alphabetical" then
-      table.sort(tags, tag_order_by_name) -- custom.32
+      table.sort(tags, tag_order_by_name)
     end
     local n = 0
     for i = 1, #tags do n = n + 1; s_btns[n] = tags[i] end
@@ -614,14 +571,11 @@ end
 
 ------------------------------------------------------------
 function update_visibility()
-  -- custom.46: shown tracks = tracks of the tags that are ON (every track if none is on),
-  -- kept only if they are also in EACH "keep only" tag (Alt+click),
-  -- minus the tracks of the EXCLUDED tags (Ctrl+Shift+right-click).
   local btns = GUI.elements.buttons
-  local anchor, anchor_y = tcp_top_anchor() -- custom.59
+  local anchor, anchor_y = tcp_top_anchor()
   local scrolled_to_top = false
   reaper.PreventUIRefresh(1)
-  if main_menu.show_only_tagged_tracks and not main_menu.all_paused then -- custom.76: ALL = everything
+  if main_menu.show_only_tagged_tracks and not main_menu.all_paused then
     local on, req, ex = {}, {}, {}
     for _, v in pairs(btns) do
       for i = 1, #v do
@@ -646,7 +600,6 @@ function update_visibility()
             local tr = b.tracks[t]
             if reaper.ValidatePtr(tr, "MediaTrack*") then
               show[tr] = true
-              -- show closest parent (folder tags) / Fl (rule tags): parent shown if the track stays shown
               if (main_menu.show_closest_parent and t == 1 and b.type == "folder parent")
                  or (b.type == "rule" and b.rule and b.rule.parent) then
                 local par_tr = reaper.GetParentTrack(tr)
@@ -668,14 +621,12 @@ function update_visibility()
       for _, pc in ipairs(parents) do
         if show[pc[1]] then show[pc[2]] = true end
       end
-      if main_menu.keep_pinned_visible then -- custom.71: pinned tracks (REAPER 7) always shown
+      if main_menu.keep_pinned_visible then
         for i = 0, tr_count - 1 do
           local tr = reaper.GetTrack(0, i)
           if reaper.GetMediaTrackInfo_Value(tr, "B_TCPPIN") == 1 then show[tr] = true end
         end
       end
-      -- custom.108: exclusions last, so they also hide a parent folder added by Fl / closest parent,
-      -- or a pinned track kept visible (before, such a track stayed shown although excluded)
       for _, b in ipairs(ex) do
         for _, tr in ipairs(b.tracks) do show[tr] = nil end
       end
@@ -684,7 +635,6 @@ function update_visibility()
         local vis = show[tr] == true
         Tracks:show_or_hide(tr, vis, vis)
       end
-      -- Unselect items in hidden tracks (if hidden from TCP)
       for i = 1, tr_count do
         local tr = reaper.GetTrack(0, i - 1)
         if reaper.GetMediaTrackInfo_Value(tr, "B_SHOWINTCP") == 0 then
@@ -697,38 +647,27 @@ function update_visibility()
         end
       end
     end
-  else -- main_menu.show_only_tagged_tracks is false
+  else
     set_all_tracks_visible(1)
   end
   reaper.PreventUIRefresh(-1)
   reaper.TrackList_AdjustWindows(false)
-  -- custom.60: always, also when a tag is switched on (ALL is a tag too): from ALL to GTR the
-  -- first guitar track comes to the top, and back to ALL the guitars stay at the top.
   tcp_restore_anchor(anchor, anchor_y)
   reaper.UpdateArrange()
 end
 
--- custom.59: keep the view on the same tracks when the shown tracks change
--- (e.g. BRASS, then ALL: the view stays on the brass tracks instead of jumping).
--- Anchor = first track shown at the top of the track view, with its position.
 function tcp_top_anchor()
-  -- custom.65: a scroll still in progress keeps its track. Without this, a second refresh
-  -- right after the click (the view already pushed to the top) took the first track of
-  -- the project as the new reference, and the view stayed at the top.
   local ps = GUI.pending_scroll
   if ps and reaper.ValidatePtr(ps.tr, "MediaTrack*") then
     return ps.tr, ps.target
   end
-  -- custom.66: the view as it was at the start of this cycle, before the click changed anything
   if GUI.view_anchor and reaper.ValidatePtr(GUI.view_anchor, "MediaTrack*") then
     return GUI.view_anchor, GUI.view_anchor_y
   end
   return tcp_scan_top()
 end
 
--- custom.67: pinned tracks (REAPER 7, B_TCPPIN) stay at the top whatever the scroll: they are
--- never used as reference, and positions are counted from the bottom of the pinned area.
-PINNED_DIVIDER_PX = 10 -- custom.70: height of the bar under the pinned tracks (adjust if needed)
+PINNED_DIVIDER_PX = 10
 local function tcp_is_pinned(tr)
   return reaper.GetMediaTrackInfo_Value(tr, "B_TCPPIN") == 1
 end
@@ -742,17 +681,10 @@ function tcp_pinned_bottom()
       if yb > bottom then bottom = yb end
     end
   end
-  -- custom.70: the pinned area ends with a divider bar below the last pinned track;
-  -- without this margin the first track under it was partly hidden.
   if bottom > 0 then bottom = bottom + PINNED_DIVIDER_PX end
   return bottom
 end
 
--- returns the first non-pinned track shown under the pinned area, and its position
--- relative to the bottom of the pinned area
--- custom.68: a folder track shown at the top only because it contains the tracks of the tag
--- (e.g. TOUT above the basses) is not a good reference: the first non-folder track under it
--- is preferred, if it is in view. A folder is kept when nothing else is in view.
 function tcp_scan_top()
   local pb = tcp_pinned_bottom()
   local view_h = 0
@@ -768,7 +700,7 @@ function tcp_scan_top()
       local y = reaper.GetMediaTrackInfo_Value(tr, "I_TCPY")
       local h = reaper.GetMediaTrackInfo_Value(tr, "I_WNDH")
       if y + h > pb then
-        if view_h > 0 and y > view_h then break end -- below the view
+        if view_h > 0 and y > view_h then break end
         if not first then first, first_y = tr, y - pb end
         if reaper.GetMediaTrackInfo_Value(tr, "I_FOLDERDEPTH") ~= 1 then return tr, y - pb end
       end
@@ -778,16 +710,14 @@ function tcp_scan_top()
 end
 
 function tcp_restore_anchor(tr, old_y)
-  old_y = math.max(0, old_y or 0) -- custom.64: same place on screen (a track cut at the top: at the top)
+  old_y = math.max(0, old_y or 0)
   if not tr or not reaper.ValidatePtr(tr, "MediaTrack*") then return end
   if not reaper.IsTrackVisible(tr, false) then
-    -- custom.61: hidden by a collapse: its closest visible folder takes its place
     local par = reaper.GetParentTrack(tr)
     while par and not reaper.IsTrackVisible(par, false) do par = reaper.GetParentTrack(par) end
     if par then tr = par end
   end
   if not reaper.IsTrackVisible(tr, false) then
-    -- hidden now: use the next track that is still shown
     local idx = reaper.GetMediaTrackInfo_Value(tr, "IP_TRACKNUMBER")
     tr = nil
     for i = idx, reaper.CountTracks(0) - 1 do
@@ -796,15 +726,10 @@ function tcp_restore_anchor(tr, old_y)
     end
     if not tr then return end
   end
-  -- custom.63: REAPER only updates track positions (I_TCPY) after it has redrawn, and on
-  -- Linux the direct scroll of the js extension may not move the view. So the scroll is
-  -- done over the next cycles of the script, re-reading the position each time.
   GUI.pending_scroll = { tr = tr, target = old_y, cycles = 0, last_y = nil, still = 0 }
 end
 
-
--- custom.63: called at each cycle of the main loop; brings GUI.pending_scroll.tr to the top.
--- custom.72: bring the first shown track of a tag to the top (under the pinned tracks)
+-- Called at each cycle of the main loop
 function tag_scroll_to_first_track(btn)
   local best, best_idx
   for _, tr in ipairs(btn.tracks or {}) do
@@ -814,13 +739,11 @@ function tag_scroll_to_first_track(btn)
       if not best_idx or idx < best_idx then best, best_idx = tr, idx end
     end
   end
-  if not best then return end -- none of its tracks is shown right now
+  if not best then return end
   GUI.pending_scroll = { tr = best, target = 0, cycles = 0, last_y = nil, still = 0 }
 end
 
--- custom.83: right click on a tag = scroll to its first shown track.
--- custom.146: if none of its tracks is shown, nothing is turned on any more (it made two tags lit):
--- the tag flashes and a tip says that a left click shows its tracks.
+-- Right click on a tag = scroll to its first shown track
 function tag_reveal_and_scroll(btn)
   local any_shown = false
   for _, tr in ipairs(btn.tracks or {}) do
@@ -830,32 +753,45 @@ function tag_reveal_and_scroll(btn)
     GUI.flash = { btn = btn, t0 = reaper.time_precise(), hidden = true }
     return
   end
-  -- custom.148: some of its tracks are shown: scroll to them and flash once (even if the view
-  -- does not move, the click visibly did something); nothing is turned on
   GUI.flash = { btn = btn, t0 = reaper.time_precise(), hidden = false }
   tag_scroll_to_first_track(btn)
+end
+
+local function tcp_view_key()
+  if not reaper.JS_Window_FindChildByID then return nil end
+  GUI.arrange_hwnd = GUI.arrange_hwnd or reaper.JS_Window_FindChildByID(reaper.GetMainHwnd(), 0x3E8)
+  local ok, pos, page = reaper.JS_Window_GetScrollInfo(GUI.arrange_hwnd, "v")
+  if not ok then GUI.arrange_hwnd = nil; return nil end
+  local a = GUI.view_anchor
+  local ay = (a and reaper.ValidatePtr(a, "MediaTrack*")) and reaper.GetMediaTrackInfo_Value(a, "I_TCPY") or -1
+  return pos .. "|" .. page .. "|" .. reaper.GetProjectStateChangeCount(0) .. "|" .. reaper.CountTracks(0) .. "|" .. ay
 end
 
 function process_pending_scroll()
   local ps = GUI.pending_scroll
   if not ps then
-    -- custom.66: remember the top track at the start of each cycle (nothing changed yet)
+    if not (gfx.mouse_x >= 0 and gfx.mouse_y >= 0 and gfx.mouse_x < gfx.w and gfx.mouse_y < gfx.h) then
+      GUI.view_anchor, GUI.view_key = nil, nil
+      return
+    end
+    local key = tcp_view_key()
+    if key and key == GUI.view_key and GUI.view_anchor then return end
     local a, ay = tcp_scan_top()
-    GUI.view_anchor, GUI.view_anchor_y = a, ay
+    GUI.view_anchor, GUI.view_anchor_y, GUI.view_key = a, ay, key
     return
   end
-  GUI.view_anchor = nil
+  GUI.view_anchor, GUI.view_key = nil, nil
   local tr = ps.tr
   ps.cycles = ps.cycles + 1
   if ps.cycles > 60 or not reaper.ValidatePtr(tr, "MediaTrack*") or not reaper.IsTrackVisible(tr, false) then
     GUI.pending_scroll = nil
     return
   end
-  local y = reaper.GetMediaTrackInfo_Value(tr, "I_TCPY") - (ps.target or 0) - tcp_pinned_bottom() -- custom.67
+  local y = reaper.GetMediaTrackInfo_Value(tr, "I_TCPY") - (ps.target or 0) - tcp_pinned_bottom()
   if math.abs(y) <= 2 then GUI.pending_scroll = nil; return end
   if ps.last_y == y then
     ps.still = ps.still + 1
-    if ps.still >= 4 then GUI.pending_scroll = nil; return end -- end of the project: cannot scroll further
+    if ps.still >= 4 then GUI.pending_scroll = nil; return end
   else
     ps.still = 0
   end
@@ -877,11 +813,8 @@ end
 
 ------------------------------------------------------------
 
--- custom.95: open the help with the system's default program
--- custom.155: the help is in the docs folder (was README.pdf / README.md next to the script)
 local TT_HELP_BASE = "/docs/Lolol_Track Tags help"
 function open_documentation()
-  -- custom.149: the PDF first (easy to read everywhere), the Markdown file if it is missing
   local path = script.dir .. TT_HELP_BASE .. ".pdf"
   if not reaper.file_exists(path) then path = script.dir .. TT_HELP_BASE .. ".md" end
   if not reaper.file_exists(path) then
@@ -895,11 +828,8 @@ function open_documentation()
   end
 end
 
-
 ------------------------------------------------------------
 function show_main_menu(x, y)
-  -- custom.110: the menu is built from a list of entries; each one carries its own action,
-  -- so entries can be added, moved or removed without renumbering anything.
   gfx.x, gfx.y = x or gfx.mouse_x, y or gfx.mouse_y
   local m = main_menu
   local tokens, items = {}, {}
@@ -910,7 +840,7 @@ function show_main_menu(x, y)
     tokens[#tokens + 1] = flags .. label .. (o.sep and "|" or "")
     items[#items + 1] = fn
   end
-  -- submenu header (not an entry); closes_parent when it is the last entry of its own parent
+  -- Submenu header (not an entry)
   local function sub(label, closes_parent)
     tokens[#tokens + 1] = ">" .. (closes_parent and "<" or "") .. label
   end
@@ -918,30 +848,26 @@ function show_main_menu(x, y)
     return function() m[key] = not m[key]; if after then after() end; store_state() end
   end
 
-  -- create / edit
-  sub("Create new tag(s) from...")
-  item("Track selection (tag with a bar on the left)", create_button_from_selection,
+  sub("New tag")
+  item("Selection tag (from the selected tracks)", create_button_from_selection,
        { disabled = reaper.CountSelectedTracks(0) == 0 })
-  item("Folder parent tracks (tag with a bar on the left)", function()
-    local n = count_missing_folder_tags() -- custom.84: say how many tags will be created first
+  item("Folder tags (one per folder track)", function()
+    local n = count_missing_folder_tags()
     if n == 0 then
       reaper.ShowMessageBox("Every folder track already has its tag: nothing to create.", "Lolol Track Tags", 0)
     elseif reaper.ShowMessageBox(("Warning: %d tag%s will be created (one per folder track without a tag).\n\nContinue?")
              :format(n, n > 1 and "s" or ""), "Lolol Track Tags", 1) == 1 then
-      tt_undo_push(("create %d folder tag%s"):format(n, n > 1 and "s" or "")) -- custom.93
+      tt_undo_push(("create %d folder tag%s"):format(n, n > 1 and "s" or ""))
       create_buttons_from_folder_parents(false)
     end
   end)
-  item("Rules... (tag without a bar)", rule_editor_new_rule, { last = true }) -- custom.51
-  item("Edit tags...", function() rule_editor_open(nil) end, { sep = true }) -- custom.111 (was Edit tag rules)
+  item("Rule tag...", rule_editor_new_rule, { last = true })
+  item("Edit tags...", function() rule_editor_open(nil) end, { sep = true })
 
-  -- undo / redo (custom.93)
   local ul, rl = tt_undo_label(), tt_redo_label()
   item(ul and ("Undo tags: " .. ul) or "Undo tags", tt_undo, { disabled = not ul })
   item(rl and ("Redo tags: " .. rl) or "Redo tags", tt_redo, { disabled = not rl, sep = true })
 
-  -- window
-  -- custom.127: "Dock" or "Undock" (says what the click does), and the title bar option next to it
   local docked = gfx.dock(-1) & 1 == 1
   item(docked and "Undock" or "Dock", function()
     local dock_state = gfx.dock(-1)
@@ -952,11 +878,10 @@ function show_main_menu(x, y)
   item("Show title bar", toggle("show_titlebar", function()
     set_window_style(m.show_titlebar and "" or "WS_BORDER", true) end),
     { checked = m.show_titlebar, disabled = docked })
-  -- custom.111: every option, Load / Save and the help are in the Settings tab of the tags window
   item("Settings...", function() rule_editor_open_tab("settings") end, { sep = true })
 
   item("Quit", function()
-    rules_flush() -- custom.32
+    rules_flush()
     gfx.quit()
     m.quit = true
   end, { sep = true })
@@ -973,7 +898,7 @@ function show_main_menu(x, y)
 end
 
 ------------------------------------------------------------
--- custom.48: font 2 = smaller font, for separator titles. Font 1 stays selected.
+-- Font 2 = smaller font, for separator titles
 function update_small_font()
   local p = properties.buttons
   gfx.setfont(2, tt_font(p.font), math.max(9, floor((p.font_size or 14) * 0.78 + 0.5)))
@@ -982,26 +907,21 @@ end
 
 ------------------------------------------------------------
 local function roundrect(x, y, w, h, r, fill, antialias)
-  --
   r = floor(r)
   local aa = antialias or 1
-  -- If we aren't filling it in, the original function is fine
   if fill == 0 or false then
     gfx.roundrect(x, y, w, h, r, aa)
 
   else
 
-    -- Corners
     gfx.circle(x + r, y + r, r, 1, aa)
     gfx.circle(x + w - r, y + r, r, 1, aa)
     gfx.circle(x + w - r, y + h - r, r , 1, aa)
     gfx.circle(x + r, y + h - r, r, 1, aa)
 
-    -- Ends
     gfx.rect(x, y + r, r, h - r * 2)
     gfx.rect(x + w - r, y + r, r + 1, h - r * 2)
 
-    -- Body + sides
     gfx.rect(x + r, y, w - r * 2, h + 1)
   end
 
@@ -1034,30 +954,21 @@ end
 
 ------------------------------------------------------------
 function Element:mouseIN()
-  if self.scroll_hidden then return false end -- custom.114: scrolled out of view
+  if self.scroll_hidden then return false end
   return self:pointIN(mouse.x, mouse.y)
 end
 
 ------------------------------------------------------------
-function Element:mouseLDown()
-  return gfx.mouse_cap & 1 == 1 and self:pointIN(mouse.ox, mouse.oy)
-end
-
-------------------------------------------------------------
-
-------------------------------------------------------------
 function Element:mouseLmbRelease()
   return mouse.cap & 1 == 0 and mouse.last_cap & 1 == 1 and
-  self:pointIN(mouse.x, mouse.y)-- and self:pointIN(mouse.ox, mouse.oy)
+  self:pointIN(mouse.x, mouse.y)
 end
 
 ------------------------------------------------------------
 function Element:mouseRmbRelease()
   return mouse.cap & 2 == 0 and mouse.last_cap & 2 == 2 and
-  self:pointIN(mouse.x, mouse.y)-- and self:pointIN(mouse.ox, mouse.oy)
+  self:pointIN(mouse.x, mouse.y)
 end
-
-------------------------------------------------------------
 
 ------------------------------------------------------------
 local Frame = {}
@@ -1068,28 +979,26 @@ local Frames = {}
 function Frames:create_new()
   local frames = GUI.elements.frames
   local f = Frame:new(
-                          0,                    --  x
-                          0,                    --  y
-                          gfx.w,                  --  w
-                          gfx.h,                  --  h
-                          0.5,                  --  r
-                          0.5,                  --  g
-                          0.5,                  --  b
-                          1.0,                  --  a
-                          "Frame",               --  lbl
-                          "Verdana",            --  label font
-                          14,                   --  label font size
-                          1,                    -- label color r
-                          1,                    -- label color g
-                          1,                    -- label color b
-                          1,                    -- label color a
-                          0,                    -- norm_val
-                          false                 -- toggle state
+                          0,
+                          0,
+                          gfx.w,
+                          gfx.h,
+                          0.5,
+                          0.5,
+                          0.5,
+                          1.0,
+                          "Frame",
+                          "Verdana",
+                          14,
+                          1,
+                          1,
+                          1,
+                          1,
+                          0,
+                          false
                         )
 
   f.is_focused = false
-
-  f.tooltip_text = ""
   f.lbl_w, f.lbl_h = gfx.measurestr(f.lbl)
 
   f.onLmbRelease =  function()
@@ -1101,9 +1010,6 @@ function Frames:create_new()
   f.onRmbRelease =  function(index)
                     end
 
-  f.onMouseOver = function()
-                    end
-
   f.id = reaper.genGuid()
   frames[#frames+1] = f
   return f
@@ -1111,10 +1017,6 @@ end
 
 ------------------------------------------------------------
 function Frame:handle_mouse_events(frame_index)
-  if self:mouseLDown() and gfx.mouse_cap & 1 == 0 then
-    self.lmb_down_time = os.clock()
-  end
-
   if self:mouseLmbRelease() then
     self.onLmbRelease()
 
@@ -1147,7 +1049,6 @@ function Button:set_to_default_color()
   local d = default_values.buttons
   if self.toggle_state then
     if TAG_TYPE_ICONS and TAG_TYPE_ICONS[self.type] then
-      -- custom.148: a tag whose tracks have no colour stays grey when lit (was spk77's yellow)
       self:set_color(0.78, 0.79, 0.80, 1)
     else
       self:set_color(d.on_bg_col_r, d.on_bg_col_g, d.on_bg_col_b, d.on_bg_col_a)
@@ -1160,23 +1061,25 @@ function Button:set_to_default_color()
 end
 
 ------------------------------------------------------------
+-- label: white when off
+function Button:set_lbl_for_bg()
+  local r, g, b = self.r * 255, self.g * 255, self.b * 255
+  if self.toggle_state and sqrt(0.241*r*r + 0.691*g*g + 0.068*b*b) >= 146.8 then
+    self:set_lbl_color(0, 0, 0, 1)
+  else
+    self:set_lbl_color(1, 1, 1, 1)
+  end
+end
+
 function Button:set_color_to_track_color()
-  -- custom.35: custom colour (rule tags: rule.color; folder/selection tags: custom_color)
   local custom = (self.type == "rule" and self.rule and self.rule.color) or self.custom_color
   if custom then
     self.r, self.g, self.b = ((custom >> 16) & 255) / 255, ((custom >> 8) & 255) / 255, (custom & 255) / 255
-    local r, g, b = self.r * 255, self.g * 255, self.b * 255
-    if self.toggle_state then
-      local brightness = sqrt(0.241*r*r + 0.691*g*g + 0.068*b*b)
-      if brightness < 146.8 then self:set_lbl_color(1, 1, 1, 1) else self:set_lbl_color(0, 0, 0, 1) end
-    else
-      self:set_lbl_color(1, 1, 1, 1)
-    end
+    self:set_lbl_for_bg()
     return
   end
   local tr = self.tracks[1]
   if self.type == "rule" then
-    -- custom.31: a rule tag takes the colour of the first matched track that HAS a colour
     for i = 1, #self.tracks do
       local t = self.tracks[i]
       if reaper.ValidatePtr(t, "MediaTrack*") and reaper.GetTrackColor(t) ~= 0 then
@@ -1186,7 +1089,7 @@ function Button:set_color_to_track_color()
     end
   end
   if not reaper.ValidatePtr(tr, "MediaTrack*") then
-    if self.type == "rule" then self:set_to_default_color() end -- custom.29: rule tag without tracks
+    if self.type == "rule" then self:set_to_default_color() end
     return
   end
 
@@ -1198,23 +1101,7 @@ function Button:set_color_to_track_color()
       self:set_to_default_color()
     else
       self.r, self.g, self.b = color_int_to_rgb(tr_color)
-      local r,g,b = self.r*255, self.g*255, self.b*255
-      if self.toggle_state then
-        local brightness = sqrt(0.241*r*r + 0.691*g*g + 0.068*b*b)
-        -- if brightness < 130
-        if brightness < 146.8 then
-          r,g,b = 1,1,1
-        else
-          r,g,b = 0,0,0
-        end
-      else
-        r,g,b = 1,1,1
-      end
-      if self.toggle_state then
-        self:set_lbl_color(r, g, b, 1)
-      else
-        self:set_lbl_color(1, 1, 1, 1)
-      end
+      self:set_lbl_for_bg()
     end
   end
 end
@@ -1231,14 +1118,13 @@ function update_buttons_color()
 end
 
 ------------------------------------------------------------
--- custom.144: background colour of the REAPER theme (native colour), old fixed grey if not found
 function tt_theme_bg_native()
   local ok, c = pcall(reaper.GetThemeColor, "col_main_bg2", 0)
   if ok and type(c) == "number" and c >= 0 then return c end
   return 3355443
 end
 
--- custom.150: bar background = REAPER theme, or the user's colour (Settings > Display)
+-- Bar background = REAPER theme, or the user's colour (Settings > Display)
 function tt_apply_bar_bg()
   if main_menu.bar_bg_custom then
     local c = tonumber(main_menu.bar_bg_color) or 0x202020
@@ -1266,9 +1152,9 @@ function update_all_buttons_w()
     for i=1, #v do
       local b = v[i]
       b:update_lbl_size()
-      b.w = properties.buttons.w -- the layout gives every tag the window's width
+      b.w = properties.buttons.w
       if properties.buttons.h < 1 then properties.buttons.h = 1
-      elseif properties.buttons.h > 3 then properties.buttons.h = 3 end -- custom.137: up to 3
+      elseif properties.buttons.h > 3 then properties.buttons.h = 3 end
       b.h = floor(b.lbl_h*properties.buttons.h+0.5)
     end
   end
@@ -1278,22 +1164,20 @@ function update_all_buttons_w()
 end
 
 ------------------------------------------------------------
--- custom.45: exclusion. Shown tracks = tracks of the tags that are on, minus the
--- tracks of the excluded tags (only excluded tags: every track minus them).
 function tag_set_excluded(btn, on)
   btn.excluded = on and true or false
   if btn.excluded then btn.toggle_state, btn.required = false, false end
   btn:set_color_to_track_color()
 end
 
--- custom.46: "keep only" (Alt+click): only the shown tracks that are also in this tag
+-- "keep only" (Alt+click): only the shown tracks that are also in this tag
 function tag_set_required(btn, on)
   btn.required = on and true or false
   if btn.required then btn.toggle_state, btn.excluded = false, false end
   btn:set_color_to_track_color()
 end
 
-function clear_all_exclusions() -- also clears "keep only" (custom.46)
+function clear_all_exclusions()
   for _, v in pairs(GUI.elements.buttons) do
     for i = 1, #v do v[i].excluded, v[i].required = false, false end
   end
@@ -1319,7 +1203,6 @@ function Button:set_other_buttons_off(btn_index)
     end
   end
   if is_other_buttons_active then
-    -- keep button active (behaves the same way as when clicking on a track on TCP or MCP)
     self.toggle_state = true
   end
 end
@@ -1327,10 +1210,6 @@ end
 ------------------------------------------------------------
 
 ------------------------------------------------------------
--- Checks if tracks (guids) are still valid, removes invalid guids and
---   possible gaps from "track_guids" -table
--- Also creates a table from track pointers
--- Returns guids and track pointers in separate tables
 function validate_track_guids(guid_table)
   guid_table = guid_table or {}
   local track_ids = {}
@@ -1341,12 +1220,11 @@ function validate_track_guids(guid_table)
     local tr = reaper.BR_GetMediaTrackByGUID(0, guid)
     if reaper.ValidatePtr(tr, "MediaTrack*") then
       track_ids[#track_ids + 1] = tr
-      -- Move old_index's kept value to new_index's position, if it's not already there.
       if old_index ~= new_index then
         guid_table[new_index] = guid_table[old_index]
         guid_table[old_index] = nil
       end
-      new_index = new_index + 1 -- Increment position of where we'll place the next kept value.
+      new_index = new_index + 1
     else
       guid_table[old_index] = nil
     end
@@ -1360,9 +1238,9 @@ function Button:validate_track_guids()
 end
 
 ------------------------------------------------------------
-function Button:update_lbl_size(w, h)
+function Button:update_lbl_size()
   if self.type == "separator" then
-    if (self.lbl or "") ~= "" then -- custom.48: titled separator
+    if (self.lbl or "") ~= "" then
       gfx.setfont(2)
       self.lbl_w = gfx.measurestr(self.lbl:upper()) + 12
       self.lbl_h = gfx.texth
@@ -1387,7 +1265,7 @@ end
 ------------------------------------------------------------
 function Button:update_w_by_lbl_w(min_w, max_w)
   if self.type == "separator" then
-    if (self.lbl or "") ~= "" then -- custom.48: titled separator: as tall as its text
+    if (self.lbl or "") ~= "" then
       self.w = self.lbl_w or 40
       self.h = (self.lbl_h or 12) + 6
       return
@@ -1396,19 +1274,15 @@ function Button:update_w_by_lbl_w(min_w, max_w)
     self.h = floor(properties.buttons.min_h * properties.buttons.h + 0.5)
     return
   end
-  self.w = properties.buttons.w -- the layout gives every button the window's width
+  self.w = properties.buttons.w
   if properties.buttons.h < 1 then properties.buttons.h = 1
-  elseif properties.buttons.h > 3 then properties.buttons.h = 3 end -- custom.137: up to 3
+  elseif properties.buttons.h > 3 then properties.buttons.h = 3 end
   self.h = floor(self.lbl_h*properties.buttons.h+0.5)
 end
 
 ------------------------------------------------------------
--- custom.129: one icon per kind of tag, on the left of its name (and in the tags window):
--- lightning = rule tag (finds its tracks by itself), mouse pointer = selection tag (tracks chosen
--- by hand), folder = folder tag. Shapes in 1/10 of the icon size, from (left, vertical centre).
--- custom.130: redrawn as one clean outline each (split into convex pieces that share their edges)
 TAG_TYPE_ICONS = {
-  ["rule"]          = { { "quad", 6.8, -5, 0.9, 1.1, 4.5, 1.1, 5.5, -1.3 },   -- custom.131: wider, thicker
+  ["rule"]          = { { "quad", 6.8, -5, 0.9, 1.1, 4.5, 1.1, 5.5, -1.3 },
                         { "quad", 4.5, 1.1, 3.2, 5, 9.1, -1.3, 5.5, -1.3 } },
   ["selection"]     = { { "tri", 1.5, -5, 1.5, 3.4, 7.8, 0.9 },
                         { "quad", 3.5, 1.6, 5.0, 4.9, 6.6, 4.2, 5.1, 1.0 } },
@@ -1431,17 +1305,12 @@ function draw_tag_type_icon(kind, x, cy, sz)
   end
 end
 
--- custom.130: smooth icons in the bar. gfx draws shapes without anti-aliasing, so each icon is
--- drawn 4x bigger in a hidden image, reduced to 2x there, and reduced again when shown: the
--- reductions average the pixels and smooth the edges. One cached image per kind, colour and size.
 local TT_ICO_CACHE, TT_ICO_FIRST, TT_ICO_LAST, TT_ICO_TMP = {}, 900, 1018, 1019
 local tt_ico_next = TT_ICO_FIRST
 local function tt_clear_img(slot, w, h, r, g, b)
   gfx.setimgdim(slot, -1, -1)
   gfx.setimgdim(slot, w, h)
   gfx.dest = slot
-  -- transparent, but in the icon's own colour (custom.135): with a black transparent background,
-  -- the reductions mixed black into the edges and white icons looked thinner than black ones
   gfx.muladdrect(0, 0, w, h, 0, 0, 0, 0, r or 0, g or 0, b or 0, 0)
 end
 
@@ -1469,9 +1338,6 @@ function draw_tag_type_icon_smooth(kind, x, cy, sz, r, g, b, a)
   gfx.blit(slot, 1, 0, 0, 0, sz * 2, sz * 2, floor(x + 0.5), floor(cy - sz * 0.5 + 0.5), sz, sz)
 end
 
--- custom.137: rounded rectangle filled one pixel row at a time: no overlapping pieces (a see-through
--- fill showed rounds where they overlapped) and nothing drawn past the right edge.
--- left / right: round that side (true) or keep it square (false).
 function fill_roundrect_rows(x, y, w, h, r, left, right)
   x, y, w, h = floor(x + 0.5), floor(y + 0.5), floor(w + 0.5), floor(h + 0.5)
   r = math.min(floor(r + 0.5), floor(h * 0.5), floor(w * 0.5))
@@ -1489,12 +1355,8 @@ end
 
 function Button:draw_lbl()
   local x, y, w, h = self.x, self.y, self.w, self.h
-  -- custom.49: number of tracks on the right (small font), label kept clear of it
-  -- and of the selection band on the left.
   local pad_r = 4
   if main_menu.show_track_count and self ~= GUI.elements.extra_buttons[1] then
-    -- custom.142: counted again only when the project or the tag's tracks change (it was counted
-    -- for every tag 30 times a second, checking each track)
     local nt = #(self.tracks or {})
     if self.count_cc ~= proj_change_count or self.count_nt ~= nt then
       local n = 0
@@ -1508,7 +1370,6 @@ function Button:draw_lbl()
     local ns = tostring(n)
     local nw = gfx.measurestr(ns)
     gfx.set(self.lbl_r, self.lbl_g, self.lbl_b, 0.55)
-    -- custom.137: kept clear of a thick and rounded edge
     local et = properties.buttons.edge_thickness or 1
     local rad = properties.buttons.edge_radius / 100 * 0.5 * h
     local inset = 4 + et + floor(rad * 0.35 + 0.5)
@@ -1518,50 +1379,51 @@ function Button:draw_lbl()
     pad_r = nw + inset + 3
   end
   local pad_l = 4
+  local band = false
   if main_menu.show_type_icons ~= false and TAG_TYPE_ICONS[self.type]
-     and self ~= GUI.elements.extra_buttons[1] then -- custom.133: can be hidden (Settings)
-    -- custom.129: the icon always shows; a name too long for the button is cut, not the icon
+     and self ~= GUI.elements.extra_buttons[1] then
     local isz = max(6, floor(gfx.texth * 0.8 + 0.5))
-    -- custom.132: off = a small rounded square ("pill") in the tag colour with the icon on it,
-    -- white, or black on a light colour; on = the dark icon on the filled button, as before
-    local ps = max(isz, floor(h * 0.64 + 0.5)) -- custom.135: back to the custom.132 size
+    local ps = max(isz, floor(h * 0.64 + 0.5))
     local px, py = x + 4, floor(y + (h - ps) * 0.5 + 0.5)
     if self.toggle_state then
       draw_tag_type_icon_smooth(self.type, px + floor((ps - isz) * 0.5), y + h * 0.5, isz, 0.11, 0.12, 0.13, 0.9)
     else
-      -- custom.136: a coloured band on the whole left side (same width as the pill and its
-      -- margins: the name does not move), rounded like the button on the left, square on the right
       local bw = ps + 6
       local rad = floor(properties.buttons.edge_radius / 100 * 0.5 * h)
       gfx.set(self.r, self.g, self.b, 1)
-      fill_roundrect_rows(x, y, bw, h, rad, true, false) -- custom.137: square on the right, exactly
+      fill_roundrect_rows(x, y, bw, h, rad, true, false)
       local lum = 0.299 * self.r + 0.587 * self.g + 0.114 * self.b
       local ic = lum > 0.67 and 0.10 or 0.96
       draw_tag_type_icon_smooth(self.type, x + floor((bw - isz) * 0.5), y + h * 0.5, isz, ic, ic, ic, 1)
     end
     pad_l = 4 + ps + 4
+    band = true
   end
   gfx.set(self.lbl_r, self.lbl_g, self.lbl_b, self.lbl_a)
   local tw = gfx.measurestr(self.lbl)
   gfx.y = y
-  if (w - tw) * 0.5 >= math.max(pad_l, pad_r) then
+  if main_menu.tag_text_left then
+    -- Settings > Buttons > Tag text: Left
+    local et = properties.buttons.edge_thickness or 1
+    local rad = properties.buttons.edge_radius / 100 * 0.5 * h
+    local lx = band and (pad_l + 2) or (4 + et + floor(rad * 0.3 + 0.5))
+    gfx.x = x + lx
+    gfx.drawstr(self.lbl, 0|4, x+w-pad_r, y+h)
+  elseif (w - tw) * 0.5 >= math.max(pad_l, pad_r) then
     gfx.x = x
-    gfx.drawstr(self.lbl, 1|4, x+w, y+h)                  -- centred on the button
+    gfx.drawstr(self.lbl, 1|4, x+w, y+h)
   elseif tw <= w - pad_l - pad_r then
     gfx.x = x + pad_l
-    gfx.drawstr(self.lbl, 1|4, x+w-pad_r, y+h)            -- centred between band and number
+    gfx.drawstr(self.lbl, 1|4, x+w-pad_r, y+h)
   else
     gfx.x = x + pad_l
-    gfx.drawstr(self.lbl, 0|4, x+w-pad_r, y+h)            -- too long: clipped before the number
+    gfx.drawstr(self.lbl, 0|4, x+w-pad_r, y+h)
   end
 end
 
 ------------------------------------------------------------
-SEP_TITLE_NUDGE = -1 -- custom.119: separator titles: pixels down (+) or up (-); custom.138: 1 px up
+SEP_TITLE_NUDGE = -1
 
--- custom.137: separator titles are written twice as big in a hidden image filled with the bar
--- background, then shown at half size: the reduction smooths the small text. One image per title,
--- size and colour (cache), rebuilt only when one of them changes.
 local TT_TXT_CACHE, TT_TXT_FIRST, TT_TXT_LAST = {}, 850, 899
 local tt_txt_next = TT_TXT_FIRST
 local function draw_text_smooth(txt, size, x, y, r, g, b)
@@ -1596,35 +1458,26 @@ end
 
 function Button:draw(index)
   local x,y,w,h  = self.x, self.y, self.w, self.h
-  if self.scroll_hidden then return x,y,w,h end -- custom.114
+  if self.scroll_hidden then return x,y,w,h end
   if self.hidden and self.type ~= "separator" then
-    return x,y,w,h -- custom.30: rule tag with Visible unticked
+    return x,y,w,h
   end
 
-  -- custom.2-exp: separator is visual only; it never controls track visibility.
   if self.type == "separator" then
     if not self.hidden and (self.lbl or "") ~= "" then
-      -- custom.49: titled separator: name only (no line), lighter grey, vertically centred.
-      -- Capitals have no descender, so the text is pushed down a little to look centred.
       gfx.setfont(2)
       local txt = self.lbl:upper()
       local a = self:mouseIN() and 1 or 0.9
       gfx.set(0.78, 0.80, 0.82, a)
       gfx.x = x + 2
-      -- custom.53: was still too high (about 6 px on a small font): pushed down by half a text line
-      -- custom.119: about 3 px higher than custom.83 (they looked too low again); SEP_TITLE_NUDGE moves
-      -- every separator title up (negative) or down (positive), in pixels
       gfx.y = y + floor((h - gfx.texth) * 0.5 + gfx.texth * 0.12 + 0.5) + max(1, floor(gfx.texth * 0.25 + 0.5)) + SEP_TITLE_NUDGE
-      -- custom.137: smooth text (see draw_text_smooth); the hover still makes it a little brighter
       local small = math.max(9, floor((properties.buttons.font_size or 14) * 0.78 + 0.5))
       local lv = a >= 1 and 0.86 or 0.78
       draw_text_smooth(txt, small, gfx.x, gfx.y, lv, lv + 0.02, lv + 0.04)
       gfx.setfont(1)
       return x,y,w,h
     end
-    -- custom.19: a separator is just empty space. A faint line appears only
-    -- under the mouse, so it can still be found and right-clicked (Remove separator).
-    if self.hidden or not self:mouseIN() then -- custom.25: hidden in auto sorting
+    if self.hidden or not self:mouseIN() then
       return x,y,w,h
     end
     gfx.set(0.65, 0.65, 0.65, 0.35)
@@ -1634,7 +1487,6 @@ function Button:draw(index)
   end
 
   if self.type == "master action" or self.type == "folder action" or self.type == "all action" then
-    -- custom.48: "tool" style: flat grey, no coloured outline
     local rr = properties.buttons.edge_radius/100*0.5*h
     local c = self:mouseIN() and 0.30 or 0.24
     gfx.set(c, c + 0.02, c + 0.03, 1)
@@ -1649,7 +1501,6 @@ function Button:draw(index)
       gfx.x, gfx.y = sx + d + 6, y + floor((h - gfx.texth) * 0.5)
       gfx.drawstr(self.lbl)
       if self.type == "all action" and main_menu.show_track_count then
-        -- custom.146: number of tracks of the project (same option and style as the tags)
         local ns = tostring(reaper.CountTracks(0))
         gfx.setfont(2)
         local nw = gfx.measurestr(ns)
@@ -1665,7 +1516,6 @@ function Button:draw(index)
     return x,y,w,h
   end
 
-  local tr = self.tracks[1]
   local edge_thickness = properties.buttons.edge_thickness
   local radius = properties.buttons.edge_radius/100*0.5*h
   local r, g, b, a = self.r, self.g, self.b, self.a
@@ -1679,18 +1529,12 @@ function Button:draw(index)
       self.lbl_a = 0.4
     end
     roundrect(x,y,w,h,radius,0)
-
     self:draw_lbl()
     return
   end
 
-  if self == GUI.elements.extra_buttons[1] then
-    return
-  end
-  if self.toggle_state then
-    roundrect(x,y,w,h,radius,1)
-  else
-    roundrect(x,y,w,h,radius,1)
+  roundrect(x,y,w,h,radius,1)
+  if not self.toggle_state then
     local r = GUI.bg_col_r
     local g = GUI.bg_col_g
     local b = GUI.bg_col_b
@@ -1702,15 +1546,14 @@ function Button:draw(index)
     roundrect(x+edge_thickness,y+edge_thickness,w-2*edge_thickness,h-2*edge_thickness,radius,1)
   end
   if self:mouseIN() and not (GUI.drag_order and GUI.drag_order.active) then
-    -- custom.48: the tag under the mouse is slightly lighter
     gfx.set(1, 1, 1, 0.09)
-    fill_roundrect_rows(x, y, w, h, properties.buttons.edge_radius/100*0.5*h, true, true) -- custom.137
+    fill_roundrect_rows(x, y, w, h, properties.buttons.edge_radius/100*0.5*h, true, true)
   end
   self:draw_lbl()
   local fl = GUI.flash
-  if fl and fl.btn == self then -- custom.146: 3 short flashes
+  if fl and fl.btn == self then
     local t = reaper.time_precise() - fl.t0
-    if t < (fl.hidden and 0.9 or 0.3) then -- custom.148: one flash when its tracks are shown
+    if t < (fl.hidden and 0.9 or 0.3) then
       if floor(t / 0.15) % 2 == 0 then
         gfx.set(1, 1, 1, 0.35)
         fill_roundrect_rows(x, y, w, h, properties.buttons.edge_radius/100*0.5*h, true, true)
@@ -1718,14 +1561,12 @@ function Button:draw(index)
     end
   end
   if self.required then
-    -- custom.46: "keep only" tag: green outline
     local et = properties.buttons.edge_thickness
     local rr = properties.buttons.edge_radius/100*0.5*h
     gfx.set(0.3, 0.85, 0.4, 1)
     for i = 0, et - 1 do roundrect(x + i, y + i, w - 2*i, h - 2*i, max(0, rr - i), 0) end
   end
   if self.excluded then
-    -- custom.45: excluded tag: red outline, label struck through
     local et = properties.buttons.edge_thickness
     local rr = properties.buttons.edge_radius/100*0.5*h
     gfx.set(0.92, 0.22, 0.22, 1)
@@ -1736,20 +1577,16 @@ function Button:draw(index)
     gfx.line(lx, cy, lx + tw, cy)
     gfx.line(lx, cy + 1, lx + tw, cy + 1)
   end
-  -- custom.129: the band on the left of selection tags is replaced by the kind icon (draw_lbl)
   if main_menu.all_paused and self ~= GUI.elements.extra_buttons[1] then
-    -- custom.76: ALL is on: the tags are greyed (kept, not applied)
-    gfx.set(GUI.bg_col_r, GUI.bg_col_g, GUI.bg_col_b, ALL_DIM) -- custom.90: lighter (was 0.62)
+    gfx.set(GUI.bg_col_r, GUI.bg_col_g, GUI.bg_col_b, ALL_DIM)
     gfx.rect(x, y, w, h, 1)
   end
   return x,y,w,h
 end
 
 ------------------------------------------------------------
-local move_manual_tag -- custom.6-exp: forward declaration for drag handler
+local move_manual_tag
 
--- custom.20: Shift+click range selection, in the order the tags are displayed
--- (GUI.visual_order is rebuilt by update_button_positions; separators excluded).
 function select_tag_range(from_btn, to_btn)
   local list = GUI.visual_order or {}
   local i1, i2
@@ -1757,7 +1594,7 @@ function select_tag_range(from_btn, to_btn)
     if list[i] == from_btn then i1 = i end
     if list[i] == to_btn then i2 = i end
   end
-  if not i1 or not i2 then return false end -- first tag no longer exists
+  if not i1 or not i2 then return false end
   if i1 > i2 then i1, i2 = i2, i1 end
   for i = 1, #list do
     local b = list[i]
@@ -1774,28 +1611,24 @@ function Button:handle_mouse_events(btn_index)
   if GUI.edit_box_has_focus then
     return
   end
-  if self.type == "folder action" or self.type == "master action" or self.type == "all action" then -- custom.40/42/76
+  if self.type == "folder action" or self.type == "master action" or self.type == "all action" then
     if self:mouseLmbRelease() then self.onLmbRelease()
     elseif self:mouseRmbRelease() then
-      -- custom.131: right-click on the top row (MASTER, ALL, icons) = main menu, so it can
-      -- still be opened when the tags fill the whole bar
       show_main_menu()
     end
     return
   end
 
-  -- custom.21: latch Shift while the left button is held, instead of reading it
-  -- only at the release instant (unreliable on Linux). Reset at each new press.
   if gfx.mouse_cap & 1 == 1 then
     if not GUI.shift_latch_down then
       GUI.shift_latch_down = true
       GUI.shift_latch = false
     end
     if gfx.mouse_cap & 8 == 8 or mouse.cap & 8 == 8
-       or reaper.JS_Mouse_GetState(8) & 8 == 8 then -- custom.22: system Shift state, independent of window focus
+       or reaper.JS_Mouse_GetState(8) & 8 == 8 then
       GUI.shift_latch = true
     end
-    if not GUI.alt_latch_down then -- custom.45: same for Alt (exclusion)
+    if not GUI.alt_latch_down then
       GUI.alt_latch_down = true
       GUI.alt_latch = false
     end
@@ -1807,12 +1640,22 @@ function Button:handle_mouse_events(btn_index)
     GUI.alt_latch_down = false
   end
 
-  -- custom.16: CTRL + ALT + left-drag = manual tag reorder (was ALT only).
-  -- Ordinary clicks and CTRL-only behavior remain untouched.
-  if not self.hidden then -- custom.25: separators can be dragged too
+  if not self.hidden then
     GUI.drag_order = GUI.drag_order or {active=false, btn=nil}
     local ctrl_alt_down = gfx.mouse_cap&4 == 4 and gfx.mouse_cap&16 == 16
     local lmb_down = gfx.mouse_cap&1 == 1
+
+    if GUI.drag_order.blocked == self and not lmb_down then
+      GUI.drag_order.blocked = nil
+      return
+    end
+    if ctrl_alt_down and lmb_down and self:mouseIN() and not GUI.drag_order.active
+       and main_menu.button_ordering ~= 3 then
+      GUI.drag_order.blocked = self
+      GUI.sort_tip_t0 = reaper.time_precise()
+      return
+    end
+    if GUI.drag_order.blocked == self then return end
 
     if ctrl_alt_down and lmb_down and self:mouseIN() and not GUI.drag_order.active then
       GUI.drag_order.active = true
@@ -1827,7 +1670,7 @@ function Button:handle_mouse_events(btn_index)
         candidates[#candidates+1] = b
       end
       for _, b in ipairs(GUI.elements.buttons.selection_type or {}) do
-        if not b.hidden then candidates[#candidates+1] = b end -- custom.25
+        if not b.hidden then candidates[#candidates+1] = b end
       end
 
       for _, b in ipairs(candidates) do
@@ -1840,10 +1683,8 @@ function Button:handle_mouse_events(btn_index)
       end
 
       if target then
-        tt_undo_push(self.type == "separator" and "move separator" or "move tag") -- custom.93
+        tt_undo_push(self.type == "separator" and "move separator" or "move tag")
         move_manual_tag(self.id, target.id)
-        -- custom.19: a hand-made move switches to manual sorting and is saved.
-        main_menu.button_ordering = 3
         update_button_positions()
         store_state()
         store_btns()
@@ -1858,13 +1699,12 @@ function Button:handle_mouse_events(btn_index)
   if self.type == "separator" then
     if self:mouseRmbRelease() then
       gfx.x, gfx.y = gfx.mouse_x, gfx.mouse_y
-      local ret = gfx.showmenu("Rename separator...||Remove separator|Remove all separators")
+      local ret = gfx.showmenu("Rename separator...||Remove separator")
       if ret == 1 then
-        -- custom.48: a title for the separator (empty = plain separator)
         local ok, title = reaper.GetUserInputs("Separator title", 1, "Title (empty = none):,extrawidth=120",
                                                self.lbl or "")
         if ok then
-          tt_undo_push("rename separator") -- custom.93
+          tt_undo_push("rename separator")
           self.lbl = title:gsub("^%s+", ""):gsub("%s+$", "")
           self:update_lbl_size()
           self:update_w_by_lbl_w()
@@ -1873,16 +1713,12 @@ function Button:handle_mouse_events(btn_index)
         end
         return
       end
-      -- custom.36: remove by identity. The index found at mouse-down could point
-      -- to another button once the list had been re-sorted in between.
       local s_btns = GUI.elements.buttons.selection_type
-      if ret == 2 or ret == 3 then tt_undo_push(ret == 2 and "remove separator" or "remove all separators") end -- custom.93
-      for i = #s_btns, 1, -1 do
-        if (ret == 2 and s_btns[i] == self) or (ret == 3 and s_btns[i].type == "separator") then
-          table.remove(s_btns, i)
+      if ret == 2 then
+        tt_undo_push("remove separator")
+        for i = #s_btns, 1, -1 do
+          if s_btns[i] == self then table.remove(s_btns, i) end
         end
-      end
-      if ret > 0 then
         update_button_positions()
         store_btns()
       end
@@ -1898,71 +1734,57 @@ function Button:handle_mouse_events(btn_index)
   local tr = self.tracks[1]
 
   if self:mouseLmbRelease() then
-    -- custom.82: plain left click = show only this tag again (as before custom.75), then scroll to it
     local was_paused = main_menu.all_paused
-    end_all_pause() -- custom.76
+    end_all_pause()
     if main_menu.show_only_tagged_tracks then
-      -- custom.20: Shift+click = turn on every tag between the last clicked tag
-      -- and this one (display order); all other tags are turned off.
       local anchor = GUI.range_anchor
-      local shift_click = GUI.shift_latch or gfx.mouse_cap & 8 == 8 -- custom.21
-      -- custom.111: Alt shortcuts removed (Alt+click moves windows on Linux Mint)
+      local shift_click = GUI.shift_latch or gfx.mouse_cap & 8 == 8
       local ctrl_click = mouse.ctrl or gfx.mouse_cap & 4 == 4
       GUI.shift_latch = false
       GUI.alt_latch = false
       if ctrl_click and shift_click then
-        -- custom.111: Ctrl+Shift+click = keep only the tracks also in this tag (again: off)
         tag_set_required(self, not self.required)
       elseif shift_click and anchor and anchor ~= self and select_tag_range(anchor, self) then
-        -- range applied; the anchor stays on the first tag
       else
-        if was_paused and self.toggle_state and not mouse.ctrl then self.toggle_state = false end -- lit + ALL: show it
+        if was_paused and self.toggle_state and not mouse.ctrl then self.toggle_state = false end
         self.toggle_state = not self.toggle_state
-        if not mouse.ctrl then-- and self.toggle_state then
+        if not mouse.ctrl then
           self:set_other_buttons_off(btn_index)
-          clear_all_exclusions() -- custom.45: a plain click starts again from scratch
+          clear_all_exclusions()
         end
         if self.toggle_state then self.excluded, self.required = false, false end
         self:set_color_to_track_color()
-        GUI.range_anchor = self -- custom.20
-        GUI.scroll_after_click = self.toggle_state and not mouse.ctrl -- custom.82
+        GUI.range_anchor = self
+        GUI.scroll_after_click = self.toggle_state and not mouse.ctrl
       end
     else
       scroll_to_track(tr)
     end
     self.onLmbRelease()
-    if GUI.scroll_after_click then tag_scroll_to_first_track(self) end -- custom.82
+    if GUI.scroll_after_click then tag_scroll_to_first_track(self) end
     GUI.scroll_after_click = false
-    store_btns(proj_id)
+    store_btns()
   elseif self:mouseRmbRelease() then
     local rshift = GUI.shift_latch or gfx.mouse_cap & 8 == 8
     local rctrl = mouse.ctrl or gfx.mouse_cap & 4 == 4
     if rshift and rctrl and main_menu.show_only_tagged_tracks then
-      -- custom.123: Ctrl+Shift+right-click = exclude this tag's tracks (again: no longer excluded)
-      -- (was Shift+right-click; now the pair of Ctrl+Shift+click = keep only)
       GUI.shift_latch = false
       end_all_pause()
       tag_set_excluded(self, not self.excluded)
-      self.onLmbRelease() -- update_visibility
-      store_btns(proj_id)
+      self.onLmbRelease()
+      store_btns()
     elseif rctrl or not main_menu.show_only_tagged_tracks then
       GUI.shift_latch = false
-      -- custom.75: Ctrl+right-click = tag menu (was the plain right click)
       self.onRmbRelease(btn_index)
       store_btns()
     else
-      -- custom.82: right click = scroll to this tag's first track (one tag, no multi-selection).
-      -- custom.83: if none of its tracks is shown, the tag is added to the shown ones
-      -- (like Ctrl+click): nothing already shown is hidden.
       tag_reveal_and_scroll(self)
-      store_btns(proj_id)
+      store_btns()
     end
-  else
   end
 end
 
 ------------------------------------------------------------
--- Button related functions
 ------------------------------------------------------------
 local Buttons = {}
 ------------------------------------------------------------
@@ -1972,29 +1794,28 @@ function Buttons:create_new(btn_type)
   local extra_btns = GUI.elements.extra_buttons
   local d = default_values.buttons
   local btn = Button:new(
-                          0,                    --  x
-                          0,                    --  y
-                          d.w,                  --  w
-                          d.h,                  --  h
-                          0.5,                  --  r
-                          0.5,                  --  g
-                          0.5,                  --  b
-                          1.0,                  --  a
-                          "Tag " .. #GUI.elements.buttons.selection_type + 1,  --  lbl (button name)
-                          "Verdana",              --  label font
-                          14,                   --  label font size
-                          1,                    -- label color r
-                          1,                    -- label color g
-                          1,                    -- label color b
-                          1,                    -- label color a
-                          0,                    -- norm_val
-                          false                 -- toggle state
+                          0,
+                          0,
+                          d.w,
+                          d.h,
+                          0.5,
+                          0.5,
+                          0.5,
+                          1.0,
+                          "Tag " .. #GUI.elements.buttons.selection_type + 1,
+                          "Verdana",
+                          14,
+                          1,
+                          1,
+                          1,
+                          1,
+                          0,
+                          false
                         )
 
   btn.tracks = {}
-  btn.track_guids = {} -- from version 0.2.6 ->
+  btn.track_guids = {}
   btn.type = btn_type or ""
-  btn.tooltip_text = ""
   btn.lbl_w, btn.lbl_h = gfx.measurestr(btn.lbl)
   btn.track_color = {r=0,g=0,b=0}
 
@@ -2004,85 +1825,71 @@ function Buttons:create_new(btn_type)
 
   btn.onRmbRelease =
                   function(buttonindex)
-                    if btn.type ~= "folder parent" and btn.type ~= "selection" and btn.type ~= "rule" then -- custom.29
+                    if btn.type ~= "folder parent" and btn.type ~= "selection" and btn.type ~= "rule" then
                       return
                     end
                     gfx.x, gfx.y = gfx.mouse_x, gfx.mouse_y
-                    local m = button_menu
-                    -- custom.103: menu built from a list; each entry keeps its original number
-                    -- (handled below), so entries can be moved freely. "Remove lit tags" removed:
-                    -- "Remove tag" on a lit tag already removes every lit tag.
                     local items = {}
                     local function item(num, label, flag) items[#items + 1] = { num = num, label = label, flag = flag or "" } end
                     local function sep() if #items > 0 then items[#items].sep = true end end
                     item(1, "Rename tag")
                     item(2, "Remove tag")
-                    item(3, "Update tag", btn.type ~= "selection" and "#" or "") -- custom.29: selection tags only
+                    item(3, "Update from the selected tracks", btn.type ~= "selection" and "#" or "")
                     if btn.type == "rule" then
-                      item(7, "Edit rules...") -- custom.32
-                      item(8, "Copy as selection tag") -- custom.104: was "Copy as fixed tag"
+                      item(7, "Edit rule...")
+                      item(8, "Copy as selection tag")
                     end
                     sep()
-                    item(5, "Insert separator before") -- custom.24
+                    item(5, "Insert separator before")
                     item(6, "Insert separator after")
                     sep()
-                    if btn.type ~= "rule" then -- custom.35: folder / selection tags
+                    if btn.type ~= "rule" then
                       item(7, "Set colour...")
                       item(8, "Use track colour", btn.custom_color and "" or "#")
                       sep()
                     end
-                    -- custom.111: Keep only / Exclude: Ctrl+Shift+click / Ctrl+Shift+right-click only (custom.123)
                     local parts = {}
                     for _, it in ipairs(items) do parts[#parts + 1] = it.flag .. it.label .. (it.sep and "|" or "") end
-                    m.str = table.concat(parts, "|")
-                    local ret = gfx.showmenu(m.str)
-                    ret = (items[ret] and items[ret].num) or 0 -- custom.103: back to the original numbers
+                    local ret = gfx.showmenu(table.concat(parts, "|"))
+                    ret = (items[ret] and items[ret].num) or 0
                     if ret == 1 then
-                      local newname = tt_ask_tag_name("Rename", "Set new tag name:", btn.lbl, btn) -- custom.150
+                      local newname = tt_ask_tag_name("Rename", "Set new tag name:", btn.lbl, btn)
                       if newname then
-                        tt_undo_push("rename tag") -- custom.93
+                        tt_undo_push("rename tag")
                         btn.lbl = newname
-                        btn:update_lbl_size(w, h)
+                        btn:update_lbl_size()
                         btn:update_w_by_lbl_w()
-                        if btn.type == "rule" then rules_save_global() end -- custom.32
+                        if btn.type == "rule" then rules_save_global() end
                       end
                       sort_buttons()
                       update_button_positions()
                     elseif ret == 2 and btn.toggle_state and #lit_tags() > 1 then
-                      remove_lit_tags() -- custom.92: Remove tag on a lit tag = every lit tag (with a warning)
+                      remove_lit_tags()
                     elseif ret == 2 then
-                      tt_undo_push("remove tag " .. (btn.lbl or "")) -- custom.93
-                      btn.removed = true -- custom.29: rule tags may have no tracks, so mark it
+                      tt_undo_push("remove tag " .. (btn.lbl or ""))
+                      btn.removed = true
                       rule_editor_forget(btn)
                       btn.tracks = {}
                       btn.track_guids = {}
--- TODO: remove by index
-                      -- button is automatically removed if button's "tracks" -table is empty
                       remove_obsolete_buttons()
                       update_button_positions()
                       update_visibility()
-                      if btn.type == "rule" then rules_save_global() end -- custom.32
+                      if btn.type == "rule" then rules_save_global() end
                     elseif ret == 3 then
-                      -- X-Raym mod
                       btn.type = "selection"
                       btn.tracks = {}
                       btn.track_guids = {}
                       local sel_tr_count = reaper.CountSelectedTracks(0)
                       for i=1, sel_tr_count do
                         local tr = reaper.GetSelectedTrack(0, i-1)
-                        local retval, tr_name = reaper.GetSetMediaTrackInfo_String(tr, "P_NAME", "", false)
                         btn.tracks[#btn.tracks+1] = tr
-                        btn.track_guids[#btn.track_guids+1] = reaper.GetTrackGUID(tr) -- from version 0.2.6 ->
-                        btn.tooltip_text = btn.tooltip_text .. tr_name .. "\n"
+                        btn.track_guids[#btn.track_guids+1] = reaper.GetTrackGUID(tr)
                       end
                     elseif (ret == 5 or ret == 6) and main_menu.button_ordering ~= 3 then
-                      -- custom.26: no automatic switch to manual sorting; just inform.
                       reaper.ShowMessageBox("Separators can only be added or shown in manual sorting.\n\nFirst choose: Sort buttons > manually (Ctrl+Alt+drag).", "Lolol Track Tags", 0)
                     elseif ret == 5 or ret == 6 then
-                      -- custom.25: a separator is an independent item, inserted
-                      -- before (5) or after (6) this tag in the manual order.
-                      enter_manual_order() -- already manual here: only syncs the order
-                      tt_undo_push("insert separator") -- custom.93
+                      enter_manual_order()
+                      tt_undo_push("insert separator")
                       local sep = Buttons:create_new("separator")
                       sep.lbl = ""
                       sep.toggle_state = false
@@ -2099,18 +1906,8 @@ function Buttons:create_new(btn_type)
                       store_state()
                       store_btns()
                     elseif ret == 7 and btn.type == "rule" then
-                      -- custom.29: edit the rule
                       rule_editor_open(btn)
-                    elseif ret == 9 then
-                      -- custom.46: keep only / no longer
-                      tag_set_required(btn, not btn.required)
-                      update_visibility()
-                    elseif ret == 10 then
-                      -- custom.45: exclude / no longer exclude this tag's tracks
-                      tag_set_excluded(btn, not btn.excluded)
-                      update_visibility()
                     elseif ret == 7 and btn.type ~= "rule" then
-                      -- custom.35: colour of its own for a folder / selection tag
                       local okc, native = reaper.GR_SelectColor(reaper.GetMainHwnd())
                       if okc and okc ~= 0 then
                         local cr, cg, cb = reaper.ColorFromNative(native)
@@ -2119,17 +1916,15 @@ function Buttons:create_new(btn_type)
                         store_btns()
                       end
                     elseif ret == 8 and btn.type ~= "rule" then
-                      btn.custom_color = nil -- custom.35: back to the track colour
+                      btn.custom_color = nil
                       btn:set_color_to_track_color()
                       store_btns()
                     elseif ret == 8 and btn.type == "rule" then
-                      -- custom.32: copy the current tracks into a fixed tag of this
-                      -- project; the rule (common to all projects) is kept.
                       if #btn.tracks == 0 then
                         reaper.ShowMessageBox("This rule does not match any track in this project.", "Lolol Track Tags", 0)
                       else
                         local nb = Buttons:create_new("selection")
-                        nb.lbl = tt_unique_name(btn.lbl, nb) -- custom.150
+                        nb.lbl = tt_unique_name(btn.lbl, nb)
                         for i, tr in ipairs(btn.tracks) do
                           nb.tracks[i] = tr
                           nb.track_guids[i] = reaper.GetTrackGUID(tr)
@@ -2144,9 +1939,6 @@ function Buttons:create_new(btn_type)
                     end
                   end
 
-  btn.onMouseOver = function()
-                    end
-
   btn.id = reaper.genGuid()
   if btn.type == "folder parent" then
     folder_type_btns[#folder_type_btns+1] = btn
@@ -2154,21 +1946,15 @@ function Buttons:create_new(btn_type)
     selection_type_btns[#selection_type_btns+1] = btn
   elseif  btn.type == "separator" then
     selection_type_btns[#selection_type_btns+1] = btn
-  elseif  btn.type == "rule" then -- custom.29: rule tags live with the custom tags
+  elseif  btn.type == "rule" then
     selection_type_btns[#selection_type_btns+1] = btn
   elseif  btn.type == "" then
     extra_btns[#extra_btns+1] = btn
   end
-
-
-  btn.tooltip_text = ""--btn.lbl
-
   return btn
 end
 
 ------------------------------------------------------------
--- custom.25: separators are independent items of the manual order.
--- GUI.manual_order = list of ids (tags AND separators), in display order.
 
 local function tag_and_sep_lists()
   local tags, seps = {}, {}
@@ -2179,9 +1965,6 @@ local function tag_and_sep_lists()
   return tags, seps
 end
 
--- Make GUI.manual_order consistent with the existing buttons:
--- drop ids that no longer exist, append new tags, place separators missing
--- from the list (older versions anchored them to a tag) next to their tag.
 function sync_manual_order()
   local order = GUI.manual_order or {}
   local tags, seps = tag_and_sep_lists()
@@ -2210,8 +1993,7 @@ function sync_manual_order()
   GUI.manual_order = new
 end
 
--- Switch to manual sorting, starting from the order currently displayed.
--- Separators keep their place after the tag that preceded them before.
+-- Switch to manual sorting, starting from the order currently displayed
 function enter_manual_order()
   if main_menu.button_ordering == 3 then
     sync_manual_order()
@@ -2255,11 +2037,9 @@ move_manual_tag = function(drag_id, target_id)
   local id = table.remove(order, from_i)
   if from_i < to_i then to_i = to_i - 1 end
   table.insert(order, to_i, id)
-  sync_rule_pos_from_manual_order() -- custom.54
+  sync_rule_pos_from_manual_order()
 end
 
--- custom.54: a drag in the tag bar also reorders the rows of the rules window, so
--- both orders stay the same (before, the next edit in the window undid the drag).
 function sync_rule_pos_from_manual_order()
   local by_id, list = {}, rule_buttons_in_order()
   if #list == 0 then return end
@@ -2269,7 +2049,7 @@ function sync_rule_pos_from_manual_order()
     local b = by_id[id]
     if b and not done[b] then k = k + 1; b.rule_pos = k; done[b] = true end
   end
-  for _, b in ipairs(list) do -- rules not in the bar order (should not happen): after the others
+  for _, b in ipairs(list) do
     if not done[b] then k = k + 1; b.rule_pos = k end
   end
   rules_save_global()
@@ -2277,11 +2057,7 @@ function sync_rule_pos_from_manual_order()
 end
 
 function update_button_positions()
-  -- custom.139: rewritten for the vertical bar only (the horizontal / fit-to-window layouts and
-  -- variable-width buttons are gone): every row takes the width of the window.
   local p = properties.buttons
-  -- custom.113: one spacing everywhere: the gap between buttons sharing a row (MASTER / ALL,
-  -- the top icons) is the same as between two tags
   p.pad_x = p.pad_y
   local btns = GUI.elements.buttons
   local search_box = GUI.elements.edit_boxes[1]
@@ -2292,14 +2068,12 @@ function update_button_positions()
   main_frame.w, main_frame.h = gfx.w, gfx.h
 
   local top_y = p.start_y
-  -- custom.76: first row = MASTER and/or ALL, sharing the width of the tags
   local row1 = {}
-  local mb = GUI.elements.master_button -- custom.42
+  local mb = GUI.elements.master_button
   if mb and main_menu.show_master_button then row1[#row1 + 1] = mb end
   local allb = GUI.elements.all_button
   if allb and main_menu.show_all_button then row1[#row1 + 1] = allb end
   if #row1 > 0 then
-    -- custom.78: if MASTER and ALL don't both fit side by side (dot + text), each gets its own row
     local need = 0
     for _, b in ipairs(row1) do
       b:update_lbl_size()
@@ -2312,7 +2086,7 @@ function update_button_positions()
     local bw = math.max(12, floor((row_w - p.pad_x * (per_row - 1)) / per_row))
     local x0, rh, col = p.start_x, 0, 0
     for _, b in ipairs(row1) do
-      if col == per_row then -- next row
+      if col == per_row then
         top_y, x0, rh, col = top_y + rh + p.pad_y, p.start_x, 0, 0
       end
       b.w, b.x, b.y = bw, x0, top_y
@@ -2323,11 +2097,10 @@ function update_button_positions()
     top_y = top_y + rh + p.pad_y
   end
   if main_menu.show_folder_buttons then
-    -- custom.41 / custom.115: the icon buttons share one row, as wide as the tags
     local fab = GUI.elements.folder_action_buttons or {}
     if #fab > 0 then
       for _, ab in ipairs(fab) do
-        ab:update_lbl_size()   -- labels are only used for the height (same as the tags)
+        ab:update_lbl_size()
         ab:update_w_by_lbl_w()
       end
       local bw = math.max(12, floor((row_w - p.pad_x * (#fab - 1)) / #fab))
@@ -2345,7 +2118,6 @@ function update_button_positions()
     search_box.x = p.start_x
     search_box.y = top_y
     search_box.w = math.max(40, row_w)
-    -- custom.112: as tall as a tag button
     local th = 0
     for _, t in ipairs(s_btns or {}) do
       if t.type ~= "separator" and t.h and t.h > th then th = t.h end
@@ -2354,11 +2126,8 @@ function update_button_positions()
     search_box.h = math.max(18, th)
     y = top_y + search_box.h + p.pad_y
   end
-  GUI.tags_top = y -- custom.114: the tag list starts here (scrolled area)
+  GUI.tags_top = y
 
-  -- custom.25: display list.
-  --   manual sorting  -> GUI.manual_order (tags AND separators, freely placed)
-  --   auto sorting    -> tags only (folder tags first, then the others); separators hidden (kept)
   GUI.manual_order = GUI.manual_order or {}
   GUI.drag_order = GUI.drag_order or {active=false, btn=nil}
   local visual_btns = {}
@@ -2366,10 +2135,10 @@ function update_button_positions()
 
   for i = 1, #s_btns do
     local t = s_btns[i]
-    if t.type == "separator" then t.hidden = not manual
-    else t.hidden = t.visible == false end -- custom.30 / custom.117
+    if t.type == "separator" then t.hidden = (not manual) or t.visible == false
+    else t.hidden = t.visible == false end
   end
-  for i = 1, #f_btns do f_btns[i].hidden = f_btns[i].visible == false end -- custom.117
+  for i = 1, #f_btns do f_btns[i].hidden = f_btns[i].visible == false end
 
   if manual then
     sync_manual_order()
@@ -2378,7 +2147,7 @@ function update_button_positions()
     for i = 1, #s_btns do by_id[s_btns[i].id] = s_btns[i] end
     for _, id in ipairs(GUI.manual_order) do
       local b = by_id[id]
-      if b and not (b.type ~= "separator" and b.hidden) then visual_btns[#visual_btns + 1] = b end
+      if b and not b.hidden then visual_btns[#visual_btns + 1] = b end
     end
   else
     for i = 1, #f_btns do
@@ -2389,7 +2158,6 @@ function update_button_positions()
     end
   end
 
-  -- custom.20: the displayed tag order, for Shift+click range selection
   GUI.visual_order = {}
   for i = 1, #visual_btns do
     if visual_btns[i].type ~= "separator" then GUI.visual_order[#GUI.visual_order + 1] = visual_btns[i] end
@@ -2399,33 +2167,30 @@ function update_button_positions()
     local b = visual_btns[i]
     b.w = row_w
     if b.type == "separator" and (b.lbl or "") == "" then
-      -- thin but clickable row; the line itself is drawn under the mouse only
       b.h = math.max(6, floor((p.min_h * p.h) * 0.35 + 0.5))
     elseif b.type == "separator" then
-      b:update_lbl_size() -- custom.48: titled separator keeps its text height
+      b:update_lbl_size()
       b.h = (b.lbl_h or 12) + 6
     end
     b.x, b.y = x, y
-    y = y + b.h + p.pad_y -- custom.18
+    y = y + b.h + p.pad_y
   end
 
   if extra_btn then
     extra_btn.w, extra_btn.x, extra_btn.y = row_w, x, y
   end
 
-  apply_tag_scroll() -- custom.114
+  apply_tag_scroll()
   return x, y
 end
 
--- custom.114: scroll of the tag list (mouse wheel). The top buttons (MASTER, ALL, icons,
--- search) stay in place; tags moved above them or below the window are not drawn or clickable.
+-- Scroll of the tag list (mouse wheel)
 function apply_tag_scroll()
   local top = GUI.tags_top or 0
   local list = {}
   for _, b in ipairs(GUI.visual_order or {}) do list[#list + 1] = b end
   local plus = GUI.elements.extra_buttons[1]
   if plus then list[#list + 1] = plus end
-  -- custom.130: separators are not in visual_order: they scroll with the tags too
   local seen = {}
   for _, b in ipairs(list) do seen[b] = true end
   for _, b in ipairs(GUI.elements.buttons.selection_type or {}) do
@@ -2454,28 +2219,6 @@ function tag_scroll_by(dy)
 end
 
 ------------------------------------------------------------
-local Pane = {}
-extended(Pane, Element)
-------------------------------------------------------------
-function Pane:handle_mouse_events(pane_index)
-  if self:mouseLDown() then
-    self.y = mouse.y
-    if GUI.drag then
-      GUI.drag = false
-    end
-  end
-  if self:mouseLmbRelease() then
-    if self.toggle_state then
-    else
-    end
-    self.onLmbRelease()
-  elseif self:mouseRmbRelease() then
-    self.onRmbRelease(btn_index)
-  else
- end
-end
-
-------------------------------------------------------------
 function on_gui_resize(w, h)
   GUI.dock, GUI.x, GUI.y, GUI.w, GUI.h = gfx.dock(-1,0,0,0,0)
   update_button_positions(w, h)
@@ -2484,7 +2227,7 @@ end
 ------------------------------------------------------------
 function draw_btn_create_new()
   local btn_create_new = GUI.elements.extra_buttons[1]
-  if btn_create_new and main_menu.show_plus_button ~= false then -- custom.137: can be hidden
+  if btn_create_new and main_menu.show_plus_button ~= false then
     first_selected_track = reaper.GetSelectedTrack(0, 0)
     if first_selected_track then
       if first_selected_track ~= last_selected_track then
@@ -2503,8 +2246,7 @@ end
 
 ------------------------------------------------------------
 
--- custom.7-exp: purely visual drag feedback.
--- Does not mutate button positions or ordering; the actual move still happens only on mouse release.
+-- Purely visual drag feedback
 local function draw_manual_drag_overlay()
   local d = GUI.drag_order
   if not d or not d.active or not d.btn then
@@ -2514,11 +2256,9 @@ local function draw_manual_drag_overlay()
   local btn = d.btn
   local mx, my = gfx.mouse_x, gfx.mouse_y
 
-  -- 1) Dim the original button position.
   gfx.set(GUI.bg_col_r, GUI.bg_col_g, GUI.bg_col_b, 0.55)
   gfx.rect(btn.x, btn.y, btn.w, btn.h, 1)
 
-  -- 2) Find current drop target and show an insertion cue.
   local target = nil
   local candidates = {}
 
@@ -2526,7 +2266,7 @@ local function draw_manual_drag_overlay()
     candidates[#candidates+1] = b
   end
   for _, b in ipairs(GUI.elements.buttons.selection_type or {}) do
-    if not b.hidden then -- custom.25: visible separators are drop targets too
+    if not b.hidden then
       candidates[#candidates+1] = b
     end
   end
@@ -2547,7 +2287,6 @@ local function draw_manual_drag_overlay()
     gfx.line(target.x, line_y + 1, target.x + target.w, line_y + 1)
   end
 
-  -- 3) Draw a ghost copy that follows the mouse.
   local ghost_w = btn.w
   local ghost_h = btn.h
   local gx = mx - ghost_w * 0.5
@@ -2556,11 +2295,9 @@ local function draw_manual_drag_overlay()
   local radius = properties.buttons.edge_radius/100*0.5*ghost_h
   local edge = properties.buttons.edge_thickness
 
-  -- Outer color uses the tag's own color.
   gfx.set(btn.r or 0.7, btn.g or 0.7, btn.b or 0.7, 0.88)
   roundrect(gx, gy, ghost_w, ghost_h, radius, 1)
 
-  -- Inner background keeps the ghost readable while making it visibly "floating".
   gfx.set(GUI.bg_col_r, GUI.bg_col_g, GUI.bg_col_b, 0.78)
   local inner_radius = radius - edge
   if inner_radius < 0 then inner_radius = 0 end
@@ -2573,7 +2310,6 @@ local function draw_manual_drag_overlay()
     1
   )
 
-  -- Label.
   gfx.set(btn.lbl_r or 1, btn.lbl_g or 1, btn.lbl_b or 1, 0.95)
   gfx.x, gfx.y = gx, gy
   gfx.drawstr(btn.lbl or "", 1|4, gx + ghost_w, gy + ghost_h)
@@ -2583,7 +2319,7 @@ function draw_and_update_buttons()
   local tip = ""
   local inside = gfx.mouse_x >= 0 and gfx.mouse_y >= 0 and gfx.mouse_x < gfx.w and gfx.mouse_y < gfx.h
   local mb = GUI.elements.master_button
-  if mb and main_menu.show_master_button then -- custom.42: follows the real master visibility
+  if mb and main_menu.show_master_button then
     local on = reaper.GetMasterTrackVisibility() & 1 == 1
     if on ~= mb.toggle_state then mb.toggle_state = on end
     mb:set_to_default_color()
@@ -2592,19 +2328,19 @@ function draw_and_update_buttons()
     if inside and mb:pointIN(gfx.mouse_x, gfx.mouse_y) then tip = mb.tip end
   end
   local allb = GUI.elements.all_button
-  if allb and main_menu.show_all_button then -- custom.76
+  if allb and main_menu.show_all_button then
     allb.toggle_state = main_menu.all_paused
     allb:draw()
     if inside and allb:pointIN(gfx.mouse_x, gfx.mouse_y) then tip = allb.tip end
   end
-  if main_menu.show_folder_buttons then -- custom.40
+  if main_menu.show_folder_buttons then
     for _, ab in ipairs(GUI.elements.folder_action_buttons or {}) do
       ab.a, ab.lbl_a = 1, 1
       ab:draw()
       if inside and ab:pointIN(gfx.mouse_x, gfx.mouse_y) then tip = ab.tip or "" end
     end
   end
-  if main_menu.show_search_box then -- custom.125: reminder of the search shortcuts
+  if main_menu.show_search_box then
     local sb = GUI.elements.edit_boxes and GUI.elements.edit_boxes[1]
     if inside and sb and sb.x and gfx.mouse_x >= sb.x and gfx.mouse_x < sb.x + (sb.w or 0)
        and gfx.mouse_y >= sb.y and gfx.mouse_y < sb.y + (sb.h or 0) then
@@ -2613,7 +2349,7 @@ function draw_and_update_buttons()
          .. "#i piano: instrument AND name\nMore: tags window > Syntax tab"
     end
   end
-  if GUI.flash then -- custom.146: why the right click did not scroll
+  if GUI.flash then
     local t = reaper.time_precise() - GUI.flash.t0
     if GUI.flash.hidden and t < 2.5 then
       tip = "Tracks hidden - left-click to show them"
@@ -2621,7 +2357,14 @@ function draw_and_update_buttons()
       GUI.flash = nil
     end
   end
-  if tip ~= (GUI.last_tip or "") then -- custom.41
+  if GUI.sort_tip_t0 then
+    if inside and reaper.time_precise() - GUI.sort_tip_t0 < 6 then
+      tip = "Moving tags needs manual sorting\n(Settings > Behaviour > Sort buttons > manually)"
+    else
+      GUI.sort_tip_t0 = nil
+    end
+  end
+  if tip ~= (GUI.last_tip or "") then
     if tip ~= "" then
       local mx, my = reaper.GetMousePosition()
       reaper.TrackCtl_SetToolTip(tip, mx + 14, my + 14, true)
@@ -2639,7 +2382,6 @@ function draw_and_update_buttons()
     end
   end
 
-  -- custom.114: thin scroll indicator on the right when the tag list is longer than the window
   if (GUI.tag_scroll_max or 0) > 0 then
     local top = GUI.tags_top or 0
     local h = gfx.h - top
@@ -2650,7 +2392,6 @@ function draw_and_update_buttons()
     gfx.rect(gfx.w - 3, by, 2, bh, 1)
   end
 
-  -- custom.36: no tag -> say what this window is (it has the colour of REAPER)
   local tag_count = 0
   for _, v in pairs(GUI.elements.buttons) do
     for i = 1, #v do
@@ -2660,7 +2401,7 @@ function draw_and_update_buttons()
   if tag_count == 0 then draw_empty_hint() end
 end
 
--- custom.36: text shown while the window has no tag
+-- Text shown while the window has no tag
 function draw_empty_hint()
   local _, fn = reaper.EnumProjects(-1, "")
   local proj = (fn or ""):match("([^/\\]+)$") or ""
@@ -2668,11 +2409,11 @@ function draw_empty_hint()
   local lines = { { "Lolol Track Tags", 1, 1, 1, 0.9 }, { proj, 1, 1, 1, 0.7 }, { "", 1, 1, 1, 0 },
                   { "right-click: menu", 1, 1, 1, 0.45 } }
   local lh = gfx.texth + 2
-  local y = GUI.tags_top or properties.buttons.start_y -- custom.150: below the top row
+  local y = GUI.tags_top or properties.buttons.start_y
   local plus = GUI.elements.extra_buttons[1]
-  if reaper.GetSelectedTrack(0, 0) and plus then y = plus.y + plus.h + lh end -- below "+ track"
+  if reaper.GetSelectedTrack(0, 0) and plus then y = plus.y + plus.h + lh end
   local free = gfx.h - y
-  if free < #lines * lh then lines = { lines[#lines] } end -- custom.150: no room: "right-click: menu" only
+  if free < #lines * lh then lines = { lines[#lines] } end
   if free > #lines * lh then y = y + floor((free - #lines * lh) * 0.5) end
   for _, l in ipairs(lines) do
     local w = gfx.measurestr(l[1])
@@ -2690,7 +2431,7 @@ function create_new_from_selection_shortcut_btn()
   local btn = Buttons:create_new()
   local tr = reaper.GetSelectedTrack(0, 0)
   btn.lbl = "+ " .. Tracks:get_name(tr)
-  btn:update_lbl_size(w, h)
+  btn:update_lbl_size()
   btn:update_w_by_lbl_w()
   btn.a = 0.4
   btn.lbl_a = 0.4
@@ -2701,12 +2442,8 @@ function create_new_from_selection_shortcut_btn()
 end
 
 ------------------------------------------------------------
--- custom.41: folder icon with an arrow (down = expand, up = collapse), drawn in
--- the label colour and centred; it shrinks if the button gets narrower than it.
--- custom.96: PNG icons from the "resources" folder next to the script (loaded once). custom.97: was "icons".
--- If a file is missing, the drawn icon below is used instead.
 local TT_ICON_FILES = { [0] = "tt_uncollapse.png", [2] = "tt_collapse.png", [3] = "tt_minimize.png",
-                        [4] = "tt_settings.png" } -- custom.123: gear
+                        [4] = "tt_settings.png" }
 local TT_ICON_SLOTS = { [0] = 1000, [2] = 1001, [3] = 1002, [4] = 1003 }
 local tt_icons_loaded = {}
 local function tt_icon_slot(state)
@@ -2728,13 +2465,11 @@ function draw_folder_action_icon(b)
     if sz >= 6 and iw > 0 then
       local dx = floor(b.x + (b.w - sz) * 0.5)
       local dy = floor(b.y + (b.h - sz) * 0.5)
-      gfx.set(1, 1, 1, 1) -- custom.124: always fully shown (was 0.85 when not hovered)
+      gfx.set(1, 1, 1, 1)
       gfx.blit(slot, 1, 0, 0, 0, iw, ih, dx, dy, sz, sz)
       return
     end
   end
-  -- custom.48: tree triangles, like a file browser: pointing down = uncollapse,
-  -- pointing right = collapse. Centred, shrinks if the button gets too narrow.
   local sz = floor(math.min(b.h * 0.42, b.w - 6))
   if sz < 4 then return end
   local cx = floor(b.x + b.w * 0.5)
@@ -2742,7 +2477,6 @@ function draw_folder_action_icon(b)
   gfx.set(b.lbl_r, b.lbl_g, b.lbl_b, 0.95)
   local half = floor(sz * 0.5)
   if b.fold_state == 4 then
-    -- custom.123: gear (used only if tt_settings.png is missing)
     local r = floor(math.min(b.h * 0.36, (b.w - 6) * 0.5))
     if r < 4 then return end
     for i = 0, 7 do
@@ -2755,19 +2489,16 @@ function draw_folder_action_icon(b)
     gfx.set(b.r or 0.3, b.g or 0.3, b.b or 0.3, 1)
     gfx.circle(cx, cy, max(1, r * 0.32), 1, 1)
   elseif b.fold_state == 3 then
-    -- custom.81: icon C, bigger (it was too small to see): two arrows meeting in the middle
-    local sz3 = floor(math.min(b.h * 0.62, b.w - 6)) -- custom.83: a bit smaller (was 0.8)
+    local sz3 = floor(math.min(b.h * 0.62, b.w - 6))
     if sz3 < 6 then return end
-    local h2 = floor(sz3 / 2)            -- height of one arrow
-    local hw = max(3, floor(sz3 * 0.38)) -- half width of an arrow head
+    local h2 = floor(sz3 / 2)
+    local hw = max(3, floor(sz3 * 0.38))
     local stem = max(1, floor(h2 * 0.4))
     local head = h2 - stem
     local th = max(2, floor(sz3 * 0.16 + 0.5))
     local sx = cx - floor(th / 2)
-    -- top arrow, pointing down
     gfx.rect(sx, cy - h2, th, stem, 1)
     gfx.triangle(cx - hw, cy - head - 1, cx + hw, cy - head - 1, cx, cy - 1)
-    -- bottom arrow, pointing up
     gfx.rect(sx, cy + h2 - stem + 1, th, stem, 1)
     gfx.triangle(cx - hw, cy + head + 1, cx + hw, cy + head + 1, cx, cy + 1)
   elseif b.fold_state == 0 then
@@ -2778,26 +2509,17 @@ function draw_folder_action_icon(b)
 end
 
 ------------------------------------------------------------
--- custom.40: fold / unfold folders. Selected folder tracks if there are any,
--- otherwise every folder track visible in the TCP. One undo point.
-function folders_set_compact(state) -- 0 = expanded, 2 = fully collapsed
-  -- custom.55: works with a tag on (e.g. BRASS only).
-  --   1. selected folder tracks that are VISIBLE (a selected folder hidden by the tag is ignored);
-  --   2. otherwise the visible folder tracks;
-  -- custom.56: only what is visible; folders hidden by the tag are never touched.
+-- Fold / unfold folders
+function folders_set_compact(state)
   local list, seen = {}, {}
   local function add(tr)
     if tr and not seen[tr] then seen[tr] = true; list[#list + 1] = tr end
   end
   local function is_folder(tr) return reaper.GetMediaTrackInfo_Value(tr, "I_FOLDERDEPTH") == 1 end
-  -- custom.58: all visible folder tracks; the track selection is no longer used.
   for i = 0, reaper.CountTracks(0) - 1 do
     local tr = reaper.GetTrack(0, i)
     if is_folder(tr) and reaper.IsTrackVisible(tr, false) then add(tr) end
   end
-  -- custom.87: uncollapse only: also the folders that contain visible tracks, even when the tag
-  -- hides them (a track inside a folder set to "small" or collapsed can then be seen again).
-  -- Never for collapse: that would hide the visible tracks themselves.
   if state == 0 then
     for i = 0, reaper.CountTracks(0) - 1 do
       local tr = reaper.GetTrack(0, i)
@@ -2807,13 +2529,10 @@ function folders_set_compact(state) -- 0 = expanded, 2 = fully collapsed
       end
     end
   end
-  -- custom.57: nested folders too. For each folder found, every folder inside it is included,
-  -- even if it is hidden because its parent is collapsed; folders hidden by a tag
-  -- (B_SHOWINTCP = 0) stay untouched.
   local roots = {}
   for i = 1, #list do roots[i] = list[i] end
   for _, root in ipairs(roots) do
-    local idx = reaper.GetMediaTrackInfo_Value(root, "IP_TRACKNUMBER") -- 1-based = index of the next track
+    local idx = reaper.GetMediaTrackInfo_Value(root, "IP_TRACKNUMBER")
     local depth = 1
     local n = reaper.CountTracks(0)
     while depth > 0 and idx < n do
@@ -2826,7 +2545,7 @@ function folders_set_compact(state) -- 0 = expanded, 2 = fully collapsed
   end
   if #list == 0 then return end
   reaper.Undo_BeginBlock()
-  local anchor, anchor_y = tcp_top_anchor() -- custom.61: the view keeps its place
+  local anchor, anchor_y = tcp_top_anchor()
   reaper.PreventUIRefresh(1)
   for _, tr in ipairs(list) do reaper.SetMediaTrackInfo_Value(tr, "I_FOLDERCOMPACT", state) end
   reaper.PreventUIRefresh(-1)
@@ -2836,18 +2555,16 @@ function folders_set_compact(state) -- 0 = expanded, 2 = fully collapsed
   reaper.Undo_EndBlock(state == 0 and "Lolol Track Tags: uncollapse folders" or "Lolol Track Tags: collapse folders", -1)
 end
 
--- custom.42: MASTER button: shows / hides the master track (TCP and mixer).
--- Lit (toggle colour) while the master track is visible in the TCP.
+-- MASTER button: shows / hides the master track (TCP and mixer)
 function create_master_button()
   local d = default_values.buttons
   local b = Button:new(0, 0, d.w, d.h, 0.5, 0.5, 0.5, 1, "MASTER", "Verdana", 14, 1, 1, 1, 1, 0, false)
   b.type = "master action"
   b.tracks, b.track_guids = {}, {}
-  b.tooltip_text = ""
   b.tip = "Show / hide the master track (TCP and mixer)"
   b.id = reaper.genGuid()
   b.onLmbRelease = function()
-    local vis = reaper.GetMasterTrackVisibility() -- &1: visible in TCP, &2: HIDDEN in the mixer
+    local vis = reaper.GetMasterTrackVisibility()
     if vis & 1 == 1 then
       reaper.SetMasterTrackVisibility((vis & ~1) | 2)
     else
@@ -2859,7 +2576,7 @@ function create_master_button()
   GUI.elements.master_button = b
 end
 
--- custom.91: the lit tags (toggle on), in display order
+-- The lit tags (toggle on), in display order
 function lit_tags()
   local list = {}
   for _, b in ipairs(GUI.visual_order or {}) do
@@ -2868,7 +2585,7 @@ function lit_tags()
   return list
 end
 
--- custom.91: remove all the lit tags, after a confirmation that says how many and which
+-- Remove all the lit tags, after a confirmation that says how many and which
 function remove_lit_tags()
   local lit = lit_tags()
   if #lit == 0 then return end
@@ -2880,7 +2597,7 @@ function remove_lit_tags()
   local msg = ("Warning: %d tag%s will be removed:\n\n%s\n\nContinue?"):format(
                 #lit, #lit > 1 and "s" or "", table.concat(names, "\n"))
   if reaper.ShowMessageBox(msg, "Lolol Track Tags", 1) ~= 1 then return end
-  tt_undo_push(("remove %d tags"):format(#lit)) -- custom.93
+  tt_undo_push(("remove %d tags"):format(#lit))
   local any_rule = false
   for _, b in ipairs(lit) do
     if b.type == "rule" then any_rule = true end
@@ -2896,14 +2613,12 @@ function remove_lit_tags()
   store_btns()
 end
 
--- custom.76: ALL button: shows every track for a moment; the tags stay as they were (greyed)
--- and come back with a second click, or as soon as a tag is used.
+-- ALL button: shows every track for a moment
 function create_all_button()
   local d = default_values.buttons
   local b = Button:new(0, 0, d.w, d.h, 0.5, 0.5, 0.5, 1, "ALL", "Verdana", 14, 1, 1, 1, 1, 0, false)
   b.type = "all action"
   b.tracks, b.track_guids = {}, {}
-  b.tooltip_text = ""
   b.tip = "Show every track (the tags are kept and come back with a second click)"
   b.id = reaper.genGuid()
   b.onLmbRelease = function()
@@ -2914,9 +2629,9 @@ function create_all_button()
   GUI.elements.all_button = b
 end
 
-ALL_DIM = 0.35 -- custom.90: how much the tags are greyed while ALL is on (0 = not at all, 1 = hidden)
+ALL_DIM = 0.35
 
--- custom.76: any tag action ends the ALL pause
+-- Any tag action ends the ALL pause
 function end_all_pause()
   if main_menu.all_paused then main_menu.all_paused = false end
 end
@@ -2927,20 +2642,19 @@ function create_folder_action_buttons()
   for _, def in ipairs({ { "Uncollapse", 0, "Uncollapse the visible folders (nested ones too)\nand the folders that contain the visible tracks" },
                          { "Collapse", 2, "Collapse the visible folders (nested ones too)" },
                          { "Minimize", 3, "Set every track to its minimum height" },
-                         { "Settings", 4, "Open / close the tags window (last tab used)" } }) do -- custom.80, custom.123
+                         { "Settings", 4, "Open / close the tags window (last tab used)" } }) do
 
     local b = Button:new(0, 0, d.w, d.h, 0.5, 0.5, 0.5, 1, def[1], "Verdana", 14, 1, 1, 1, 1, 0, false)
     b.type = "folder action"
     b.tracks, b.track_guids = {}, {}
-    b.tooltip_text = ""
     b:set_to_default_color()
     local state = def[2]
-    b.fold_state = state  -- custom.41: which icon
-    b.tip = def[3]        -- custom.41: tooltip (no text on the button)
+    b.fold_state = state
+    b.tip = def[3]
     if state == 4 then
-      b.onLmbRelease = function() rule_editor_toggle_last_tab() end -- custom.123
+      b.onLmbRelease = function() rule_editor_toggle_last_tab() end
     elseif state == 3 then
-      b.onLmbRelease = function() tracks_minimize_heights() end -- custom.80
+      b.onLmbRelease = function() tracks_minimize_heights() end
     else
       b.onLmbRelease = function() folders_set_compact(state) end
     end
@@ -2949,16 +2663,14 @@ function create_folder_action_buttons()
   end
 end
 
--- custom.80: every track to its minimum height (always reduces; enlarge again with REAPER).
--- The track at the top of the view stays in place.
 function tracks_minimize_heights()
   local anchor, anchor_y = tcp_top_anchor()
   reaper.Undo_BeginBlock()
   reaper.PreventUIRefresh(1)
   for i = 0, reaper.CountTracks(0) - 1 do
     local tr = reaper.GetTrack(0, i)
-    if reaper.GetMediaTrackInfo_Value(tr, "B_HEIGHTLOCK") ~= 1 then -- a locked height is left alone
-      reaper.SetMediaTrackInfo_Value(tr, "I_HEIGHTOVERRIDE", 1) -- REAPER raises it to the theme's minimum
+    if reaper.GetMediaTrackInfo_Value(tr, "B_HEIGHTLOCK") ~= 1 then
+      reaper.SetMediaTrackInfo_Value(tr, "I_HEIGHTOVERRIDE", 1)
     end
   end
   reaper.PreventUIRefresh(-1)
@@ -2969,7 +2681,7 @@ function tracks_minimize_heights()
 end
 
 ------------------------------------------------------------
--- custom.150: no two tags with the same name (any kind, case and outer spaces ignored)
+-- No two tags with the same name (any kind, case and outer spaces ignored)
 function tt_name_taken(name, except)
   local n = (name or ""):gsub("^%s+", ""):gsub("%s+$", ""):lower()
   for _, list in pairs(GUI.elements.buttons) do
@@ -2983,7 +2695,7 @@ function tt_name_taken(name, except)
   return false
 end
 
--- a free name for tags made automatically: "BRASS", "BRASS 2", "BRASS 3"...
+-- A free name for tags made automatically: "BRASS", "BRASS 2", "BRASS 3"
 function tt_unique_name(name, except)
   if not tt_name_taken(name, except) then return name end
   local i = 2
@@ -2991,7 +2703,7 @@ function tt_unique_name(name, except)
   return name .. " " .. i
 end
 
--- asks for a tag name until it is free (or cancelled): returns the name or nil
+-- Asks for a tag name until it is free (or cancelled): returns the name or nil
 function tt_ask_tag_name(title, label, default, except)
   local name = default
   while true do
@@ -3005,7 +2717,6 @@ function tt_ask_tag_name(title, label, default, except)
   end
 end
 
--- custom.150: before a selection tag is made, say which of its tracks are already in other tags
 local function tt_confirm_tracks_already_tagged(tracks)
   local lines, more = {}, 0
   for _, tr in ipairs(tracks) do
@@ -3044,7 +2755,7 @@ function create_button_from_selection()
   end
   local sel = {}
   for i = 0, sel_tr_count - 1 do sel[#sel + 1] = reaper.GetSelectedTrack(0, i) end
-  if not tt_confirm_tracks_already_tagged(sel) then return end -- custom.150
+  if not tt_confirm_tracks_already_tagged(sel) then return end
 
   local def_name = "Tag"
   local tr = reaper.GetSelectedTrack(0, 0)
@@ -3054,28 +2765,27 @@ function create_button_from_selection()
       def_name = tr_name
     end
   end
-  def_name = tt_unique_name(def_name) -- custom.150: suggest a free name
+  def_name = tt_unique_name(def_name)
 
-  local name = tt_ask_tag_name("New tag from selection", "Tag name:", def_name) -- custom.150
+  local name = tt_ask_tag_name("New tag from selection", "Tag name:", def_name)
   if not name then
     return
   end
-  tt_undo_push("create tag") -- custom.93
+  tt_undo_push("create tag")
   local btns = GUI.elements.buttons
   local btn = Buttons:create_new("selection")
   btn.lbl = name
   for i=1, sel_tr_count do
     local tr = reaper.GetSelectedTrack(0, i-1)
-    local retval, tr_name = reaper.GetSetMediaTrackInfo_String(tr, "P_NAME", "", false)
     btn.tracks[#btn.tracks+1] = tr
-    btn.track_guids[#btn.track_guids+1] = reaper.GetTrackGUID(tr) -- from version 0.2.6 ->
-    btn.tooltip_text = btn.tooltip_text .. tr_name .. "\n"
+    btn.track_guids[#btn.track_guids+1] = reaper.GetTrackGUID(tr)
   end
   update_all_buttons_w()
   sort_buttons()
   update_button_positions()
   update_buttons_color()
   store_btns()
+  return btn
 end
 
 ------------------------------------------------------------
@@ -3086,22 +2796,13 @@ function update_child_tracks(parent_tr, tag_button, tag_button_index)
   local parent_tr_index = reaper.CSurf_TrackToID(parent_tr, false) - 1
   local depth = 1
   local tr_count = reaper.CountTracks(0)
-  for i=2, #tag_button.tracks do -- remove all child tracks
+  for i=2, #tag_button.tracks do
     tag_button.tracks[i] = nil
-    tag_button.track_guids[i] = nil -- from version 0.2.6 ->
+    tag_button.track_guids[i] = nil
   end
-  -- custom.106: "Show only parent track" removed: a folder tag always holds its child tracks
 
-  -- "Tag" child tracks
   for j=parent_tr_index+1, tr_count-1 do
     local child_tr = reaper.GetTrack(0, j)
-    local retval, tr_name = reaper.GetSetMediaTrackInfo_String(child_tr, "P_NAME", "", false)
-    if retval then
-      tag_button.tooltip_text = tag_button.tooltip_text .. tr_name .. "\n"
-      if tr_name == "" then
-        tr_name = "Track " .. tostring(floor(reaper.GetMediaTrackInfo_Value(child_tr, "IP_TRACKNUMBER")))
-      end
-    end
     depth = depth + reaper.GetMediaTrackInfo_Value(child_tr, "I_FOLDERDEPTH")
     tag_button.tracks[#tag_button.tracks + 1] = child_tr
     tag_button.track_guids[#tag_button.track_guids+1] = reaper.GetTrackGUID(child_tr)
@@ -3109,7 +2810,6 @@ function update_child_tracks(parent_tr, tag_button, tag_button_index)
       break
     end
   end
-  store_btns()
 end
 
 ------------------------------------------------------------
@@ -3120,8 +2820,8 @@ function update_folder_type_tag_buttons()
     local btn = btns[i]
     btn:validate_track_guids()
     if #btn.tracks > 0 then
-      local tr = btn.tracks[1] -- parent track is the first track in "tracks" -table
-      if reaper.GetMediaTrackInfo_Value(tr, "I_FOLDERDEPTH") == 1 then -- still a folder parent?
+      local tr = btn.tracks[1]
+      if reaper.GetMediaTrackInfo_Value(tr, "I_FOLDERDEPTH") == 1 then
         btn:set_color_to_track_color()
         update_child_tracks(tr, btn, i)
       else
@@ -3145,7 +2845,7 @@ function update_custom_type_tag_buttons()
 end
 
 ------------------------------------------------------------
--- custom.84: number of folder tracks that have no folder tag yet
+-- Number of folder tracks that have no folder tag yet
 function count_missing_folder_tags()
   local tagged = {}
   for _, b in ipairs(GUI.elements.buttons.folder_type or {}) do
@@ -3165,33 +2865,30 @@ function create_buttons_from_folder_parents()
   for i=1, tr_count do
     local tr = reaper.GetTrack(0, i-1)
     local depth_change = reaper.GetMediaTrackInfo_Value(tr, "I_FOLDERDEPTH")
-    if depth_change == 1 then -- folder parent found
+    if depth_change == 1 then
       local btn
       local btn_index
       local is_parent_tagged = false
       for i=1, #btns do
         btn = btns[i]
-        -- Folder parent track is always the first track
         if btn.tracks[1] == tr and btn.type == "folder parent" then
-          is_parent_tagged = true -- Tag-button is already created
+          is_parent_tagged = true
           btn_index = i
           break
         end
       end
 
-      -- Not tagged yet? (button doesn't exist)
       if not is_parent_tagged then
         btn = Buttons:create_new("folder parent")
-        btn.tracks[#btn.tracks+1] = tr -- Tag parent track
+        btn.tracks[#btn.tracks+1] = tr
         btn.track_guids[#btn.track_guids+1] = reaper.GetTrackGUID(tr)
         btn_index = #btn.tracks
         local retval, tr_name = reaper.GetSetMediaTrackInfo_String(tr, "P_NAME", "", false)
         if retval then
-          btn.tooltip_text = btn.tooltip_text .. tr_name .. "\n"
           if tr_name == "" then
             tr_name = "Track " .. tostring(floor(reaper.GetMediaTrackInfo_Value(tr, "IP_TRACKNUMBER")))
           end
-          btn.lbl = tt_unique_name(tr_name, btn) -- custom.150
+          btn.lbl = tt_unique_name(tr_name, btn)
         end
         update_child_tracks(tr, btn, btn_index)
       end
@@ -3207,34 +2904,6 @@ end
 ------------------------------------------------------------
 
 ------------------------------------------------------------
-function Pane:draw(index)
-  local x,y,w,h  = self.x, self.y, self.w, self.h
-  if self:mouseIN() then
-    if self.onMouseOver then
-    end
-  end
-
-  local r,g,b,a  = self.r,self.g,self.b,self.a
-  gfx.set(r,g,b,a)
-  local text = self.lbl
-  local t_w, t_h = gfx.measurestr(text)
-
-    gfx.line(0,y,gfx.w, y)
-    local bg_col_int = 3355443
-    local r = bg_col_int & 255
-    local g = (bg_col_int >> 8) & 255
-    local b = (bg_col_int >> 16) & 255
-    r = r/255
-    g = g/255
-    b = b/255
-    gfx.set(r,1,b,1)
-    gfx.set(1,1,1,0.5)
-    gfx.x, gfx.y = x, y
-    gfx.drawstr(text, 1, w,gfx.h)
-
-end
-
-------------------------------------------------------------
 function starts_with(str, start)
    return str:sub(1, #start) == start
 end
@@ -3247,7 +2916,6 @@ extended(Edit_box, Element)
 ------------------------------------------------------------
 function Edit_box:handle_mouse_events(eb_index)
   if self:mouseLmbRelease() and self:mouse_on_clear() then
-    -- custom.48: click on x clears the search
     self.text, self.caret = "", 0
     update_visibility()
     return
@@ -3271,7 +2939,6 @@ function Edit_box:handle_mouse_events(eb_index)
     self.onLmbRelease()
   elseif self:mouseRmbRelease() then
     self.onRmbRelease(eb_index)
-  else
   end
 end
 
@@ -3285,7 +2952,6 @@ function Edit_box:draw(index)
   if not main_menu.show_search_box then
     return
   end
-  -- custom.48: dark rounded field, "search..." placeholder, x on the right to clear
   local x,y,w,h = self.x, self.y, self.w, self.h
   local focused = self.toggle_state and self.is_focused
   local rr = math.min(6, floor(h * 0.3))
@@ -3299,7 +2965,6 @@ function Edit_box:draw(index)
     gfx.set(0.88, 0.90, 0.92, 1)
     gfx.x, gfx.y = x + 8, ty
     gfx.drawstr(self.text)
-    -- x button
     local cs = max(3, floor(h * 0.16))
     local cx, cy = x + w - 10, floor(y + h * 0.5)
     gfx.set(0.75, 0.77, 0.80, self:mouse_on_clear() and 1 or 0.6)
@@ -3321,7 +2986,6 @@ function Edit_box:draw(index)
 end
 
 function Edit_box:mouse_on_clear()
-  -- custom.48: zone of the x button (right end of the field)
   return self.text and self.text ~= "" and gfx.mouse_x >= self.x + self.w - 20 and gfx.mouse_x <= self.x + self.w
     and gfx.mouse_y >= self.y and gfx.mouse_y <= self.y + self.h
 end
@@ -3329,22 +2993,22 @@ end
 ------------------------------------------------------------
 function Edit_box:onchar(c)
 
-  if c == 13 then -- return
+  if c == 13 then
     self.toggle_state = false
     self.is_focused = false
     GUI.edit_box_has_focus = false
     update_visibility()
     return
-  elseif c == 27 then -- custom.44: Escape clears the search box
+  elseif c == 27 then
     self.text = ""
     self.caret = 0
-  elseif c == 37 then -- % char
+  elseif c == 37 then
     return
-  elseif c == 0x6C656674 then -- left arrow
+  elseif c == 0x6C656674 then
     if self.caret > 0 then self.caret=self.caret-1 end
-  elseif c == 0x72676874 then -- right arrow
+  elseif c == 0x72676874 then
     if self.caret < string.len(self.text) then self.caret=self.caret+1 end
-  elseif c == 8 then -- backspace
+  elseif c == 8 then
     if self.caret > 0 then
       self.text=string.sub(self.text,1,self.caret-1)..string.sub(self.text,self.caret+1)
       self.caret=self.caret-1
@@ -3390,7 +3054,7 @@ function Edit_box:find_tracks()
           show_track = true
         end
       elseif search_instruments then
-        if track_has_instrument(track) then -- custom.125: containers and offline plugins too
+        if track_has_instrument(track) then
           search_string = string.sub(self.text, 3)
           show_track = true
         end
@@ -3403,7 +3067,7 @@ function Edit_box:find_tracks()
             for fx_index=1, fx_count do
               local retval, fx_name = reaper.TrackFX_GetFXName(track, fx_index-1, "")
               if retval then
-                fx_name = fx_name:gsub("(.-):", ""):gsub("%b()", "") -- remove "vst:" and manufacturer
+                fx_name = fx_name:gsub("(.-):", ""):gsub("%b()", "")
                 if fx_name:lower():find(search_string:lower(), 1, true) then
                   show_track = true
                   break
@@ -3411,7 +3075,7 @@ function Edit_box:find_tracks()
               end
             end
           else
-            show_track = true -- show all tracks that have FXs
+            show_track = true
           end
         end
       end
@@ -3419,9 +3083,6 @@ function Edit_box:find_tracks()
       search_string = search_string:gsub("^%s*", "")
       if not search_fxs then
         if apply_pre_filter then
-          -- For #r/#s/#i, only test the track name if the track already passed
-          -- the corresponding pre-filter. This prevents a name match from
-          -- re-enabling a track that has no receives/sends/instrument.
           if show_track and string.len(search_string) > 0 then
             local _, tr_name = reaper.GetSetMediaTrackInfo_String(track, "P_NAME", "", false)
             show_track = tr_name:lower():find(search_string:lower(), 1, true) ~= nil
@@ -3436,7 +3097,6 @@ function Edit_box:find_tracks()
         if not first_visible_tr then
           first_visible_tr = track
         end
-        -- Tracks:show_or_hide(track, show_in_TCP, show_in_MCP)
         Tracks:show_or_hide(track, true, true)
       else
         Tracks:show_or_hide(track, false, false)
@@ -3452,7 +3112,6 @@ function Edit_box:find_tracks()
 end
 
 ------------------------------------------------------------
--- Edit box related functions
 ------------------------------------------------------------
 local Edit_boxes = {}
 ------------------------------------------------------------
@@ -3468,8 +3127,6 @@ function Edit_boxes:create_new()
   e.cursor_state = 0
   e.maxlen = 20
   e.type = "edit box"
-
-  e.tooltip_text = ""
   e.lbl_w, e.lbl_h = gfx.measurestr(e.lbl)
 
   e.onLmbRelease =  function()
@@ -3479,10 +3136,7 @@ function Edit_boxes:create_new()
                     end
 
   e.onRmbRelease =  function(buttonindex)
-                      show_main_menu() -- custom.131: right-click on the search box = main menu
-                    end
-
-  e.onMouseOver = function()
+                      show_main_menu()
                     end
 
   e.id = reaper.genGuid()
@@ -3518,11 +3172,9 @@ function Edit_boxes:set_toggle_state(state)
 end
 
 ------------------------------------------------------------
-function on_track_list_change(last_action_undo_str)
+function on_track_list_change()
   update_folder_type_tag_buttons()
   update_custom_type_tag_buttons()
-  -- custom.13: no automatic folder-tag recreation here.
-  -- User intent wins; missing folder tags are created only via the explicit menu action.
   local removed_btns_count = remove_obsolete_buttons()
   if removed_btns_count > 0 then
     update_button_positions()
@@ -3530,14 +3182,11 @@ function on_track_list_change(last_action_undo_str)
   end
 end
 
----[[ needs JS reascript API
 ------------------------------------------------------------
 function set_window_style(style, attach_resize_grip)
 
   if gfx.dock(-1)&1 == 0 then
     script.win_id = reaper.JS_Window_FindTop(script.title, 1)
-    -- custom.14: on Linux (SWELL), an empty style or plain WS_BORDER removes the
-    -- resizable frame, so keep WS_THICKFRAME (and a real caption in title-bar mode).
     if script.is_linux then
       if style == "" then
         style = "WS_CAPTION|WS_THICKFRAME|WS_SYSMENU"
@@ -3553,14 +3202,9 @@ function set_window_style(style, attach_resize_grip)
 end
 
 ------------------------------------------------------------
--- custom.126: display settings and dock are the user's, valid for every project (REAPER ExtState).
--- The tags and rules stay in each project. Stored hex-encoded: the ini file cannot hold line breaks.
 local TT_GLOBAL_SECTION, TT_GLOBAL_KEY = "lolo_TrackTags", "script state"
--- custom.141: new section in the project (the old "spk77 Track Tags" data is no longer read)
 TT_PROJ_SECTION = "lolo Track Tags"
 
--- custom.141: the same data always gives the same text (keys sorted), so "has it changed?" can be
--- answered reliably (pickle follows the table's internal order, which can differ for equal data)
 function tt_stable_ser(v, depth)
   depth = depth or 0
   local tv = type(v)
@@ -3582,7 +3226,7 @@ function tt_stable_ser(v, depth)
   return tostring(v)
 end
 
--- true when the pickled text `old` holds the same data as `new_data`
+-- True when the pickled text `old` holds the same data as `new_data`
 function tt_same_data(old, new_data)
   if old == nil or old == "" then return false end
   local ok, t = pcall(unpickle, old)
@@ -3599,16 +3243,11 @@ local function tt_read_global_state()
 end
 
 function init()
-  -- custom.140: the console is no longer cleared here (it also wiped other scripts' messages and,
-  -- after a project was closed, left an empty console window open)
   GUI.elements.buttons = {folder_type = {}, selection_type = {}}
   initial_track_visibility_states = Tracks:get_visibility_states()
   local dock, x, y, w, h = 0, 0, 0, 0, 0
 
   local ok, state = reaper.GetProjExtState(0, TT_PROJ_SECTION, "script state")
-  -- custom.126: the global settings win; the project's own copy is only used if there are none yet
-  -- (first run of this version: the settings of the project opened then become the global ones).
-  -- ALL (paused or not) stays a per-project state.
   local proj_paused
   if ok == 1 and state ~= "" then
     local okp, ps = pcall(unpickle, state)
@@ -3631,26 +3270,25 @@ function init()
     if state.main_menu ~= nil then
 
       main_menu.show_only_tagged_tracks = state.main_menu.show_only_tagged_tracks or true
-      main_menu.button_ordering = state.main_menu.button_ordering or 1 -- 1=by track index, 2=alphabetically
+      main_menu.button_ordering = state.main_menu.button_ordering or 1
       main_menu.show_closest_parent = state.main_menu.show_closest_parent or false
-      -- custom.13: legacy Auto-create state is intentionally ignored.
       main_menu.auto_create_folder_tags = false
       main_menu.show_titlebar = state.main_menu.show_titlebar or false
-      main_menu.show_all_button = state.main_menu.show_all_button ~= false -- custom.76 (default on)
-      main_menu.all_paused = proj_paused or false -- custom.76; custom.126: from the project
+      main_menu.show_all_button = state.main_menu.show_all_button ~= false
+      main_menu.all_paused = proj_paused or false
       main_menu.show_search_box = state.main_menu.show_search_box or false
-      main_menu.show_folder_buttons = state.main_menu.show_folder_buttons or false -- custom.40
-      main_menu.show_master_button = state.main_menu.show_master_button or false -- custom.42
-      main_menu.show_track_count = state.main_menu.show_track_count or false -- custom.52
-      main_menu.show_type_icons = state.main_menu.show_type_icons ~= false -- custom.133 (default on)
-      main_menu.show_plus_button = state.main_menu.show_plus_button ~= false -- custom.137 (default on)
-      main_menu.bar_bg_custom = state.main_menu.bar_bg_custom == true -- custom.150
+      main_menu.show_folder_buttons = state.main_menu.show_folder_buttons or false
+      main_menu.show_master_button = state.main_menu.show_master_button or false
+      main_menu.show_track_count = state.main_menu.show_track_count or false
+      main_menu.show_type_icons = state.main_menu.show_type_icons ~= false
+      main_menu.tag_text_left = state.main_menu.tag_text_left ~= false
+      main_menu.show_plus_button = state.main_menu.show_plus_button ~= false
+      main_menu.bar_bg_custom = state.main_menu.bar_bg_custom == true
       main_menu.bar_bg_color = tonumber(state.main_menu.bar_bg_color) or 0x202020
-      main_menu.keep_pinned_visible = state.main_menu.keep_pinned_visible ~= false -- custom.71 (default on)
+      main_menu.keep_pinned_visible = state.main_menu.keep_pinned_visible ~= false
     end
 
     if state.properties ~= nil then
-      local sp = state.properties
       local d = default_values.buttons
       for d_key, d_val in pairs(d) do
         properties.buttons[d_key] = state.properties.buttons[d_key] or d_val
@@ -3660,18 +3298,17 @@ function init()
     end
   else
     properties.buttons = shallow_copy(default_values.buttons)
-    main_menu.show_titlebar = true -- custom.36: first run -> a real window, easy to see and move
+    main_menu.show_titlebar = true
     local left, top, right, bottom = reaper.my_getViewport(0, 0, 0, 0, 0, 0, 0, 0, 0)
     w = 0.1*(right-left)
-    h = w -- 0.1*(bottom-top)
+    h = w
     x = 0.5*(right-left) - 0.5*w
     y = 0.5*(bottom-top) - 0.5*h
   end
 
-  -- custom.144: the background follows the REAPER theme (main window background)
-  tt_apply_bar_bg() -- custom.150: or the user's own colour
+  tt_apply_bar_bg()
 
-  gfx.init(script.title, w, h, dock, x, y) -- Start undocked to get window/client size
+  gfx.init(script.title, w, h, dock, x, y)
   script.win_id = reaper.JS_Window_FindTop(script.title, 1)
   GUI.dock = dock
   GUI.x = x
@@ -3680,7 +3317,7 @@ function init()
   GUI.h = h
   GUI.bg_col_r, GUI.bg_col_g, GUI.bg_col_b = color_int_to_rgb(GUI.bg_col_int)
   gfx.setfont(1, tt_font(properties.buttons.font), properties.buttons.font_size)
-  update_small_font() -- custom.48
+  update_small_font()
   gui_w, gui_h = gfx.w, gfx.h
   last_gui_w, last_gui_h = gui_w, gui_h
 
@@ -3693,19 +3330,19 @@ function init()
   search_box.fnt_sz = properties.buttons.font_size
   search_box:set_h_by_font_size()
   create_new_from_selection_shortcut_btn()
-  create_folder_action_buttons() -- custom.40
-  create_master_button() -- custom.42
-  create_all_button() -- custom.76
+  create_folder_action_buttons()
+  create_master_button()
+  create_all_button()
 
-  -- Restore buttons
-  local button_count = restore_button_states()
+  local button_count, no_tags = restore_button_states()
+  if no_tags then tt_apply_default_config() end
   if main_menu.show_titlebar then
     set_window_style("", true)
   else
     set_window_style("WS_BORDER", true)
     _, GUI.win_x, GUI.win_y, GUI.win_w, GUI.win_h = gfx.dock(-1,0,0,0,0)
   end
-  update_button_positions() -- custom.140: also without any tag (the top row stayed piled up)
+  update_button_positions()
 end
 
 ------------------------------------------------------------
@@ -3714,34 +3351,29 @@ function on_lmb_down()
   if mouse.last_cap&1 == 0 then
     local curr_time = os.clock()
     mouse.lmb_down_time = curr_time
-    mouse.ox, mouse.oy = mouse.x, mouse.y -- click position on script window
-    mouse.ox_screen, mouse.oy_screen = mouse.x_screen, mouse.y_screen -- click position on screen
+    mouse.ox, mouse.oy = mouse.x, mouse.y
+    mouse.ox_screen, mouse.oy_screen = mouse.x_screen, mouse.y_screen
     _, GUI.win_x, GUI.win_y, GUI.win_w, GUI.win_h = gfx.dock(-1,0,0,0,0)
     if curr_time - mouse.lmb_up_time < 0.25 then
       on_lmb_double_click()
     end
-  -- custom.44: only the empty background moves / undocks the window, never the search box
   elseif act_elem and act_elem.type == "main frame" and mouse.moved and (mouse.x_screen ~= mouse.ox_screen or mouse.y_screen ~= mouse.oy_screen) then
     if not GUI.drag and(abs(mouse.x_screen - mouse.ox_screen) > GUI.drag_start_offset or
                         abs(mouse.y_screen - mouse.oy_screen) > GUI.drag_start_offset) then
       GUI.drag = true
-      -- update mouse click positions (to prevent the window from jumping by "GUI.drag_start_offset" pixels)
       mouse.ox_screen = mouse.x_screen
       mouse.oy_screen = mouse.y_screen
     end
     if GUI.drag then
       if gfx.dock(-1)&1 == 1 then
-      gfx.dock(0) -- ...undock it
-        -- move the undocked window to mouse position (centered to mouse cursor)
+      gfx.dock(0)
         GUI.win_x, GUI.win_y = floor(mouse.x_screen-0.5*GUI.win_w + 0.5), floor(mouse.y_screen-0.5*GUI.win_h + 0.5)
         if not main_menu.show_titlebar then
           set_window_style("WS_BORDER", true)
         else
--- Fix this: docked default style -window doesn't move without this...
           set_window_style("", true)
         end
       elseif gfx.dock(-1)&1 == 0 then
-        -- calculate new window position
         local new_x = GUI.win_x-mouse.ox_screen+mouse.x_screen
         local new_y = GUI.win_y-mouse.oy_screen+mouse.y_screen
         reaper.JS_Window_Move(script.win_id, new_x, new_y)
@@ -3757,9 +3389,6 @@ function on_lmb_up()
   if GUI.drag and gfx.dock(-1)&1 == 0 then
     reaper.PreventUIRefresh(1)
 
-    -- custom.2-exp: determine which physical monitor contains the script window.
-    -- Quick-dock actions manipulate REAPER's main docker, so they are only allowed
-    -- when the floating script is on the same monitor as REAPER's main window.
     local wx1, wy1, wx2, wy2
     local got_rect = false
     if reaper.JS_Window_GetRect and script.win_id then
@@ -3778,13 +3407,13 @@ function on_lmb_up()
       local edge = 2
       if wx1 <= left + edge and wy1 > top + edge then
         gfx.dock(1*256+1)
-        reaper.Main_OnCommand(41599, 0) -- Docker: Show in left of main window
+        reaper.Main_OnCommand(41599, 0)
       elseif wy1 <= top + edge then
         gfx.dock(2*256+1)
-        reaper.Main_OnCommand(41600, 0) -- Docker: Show in top of main window
+        reaper.Main_OnCommand(41600, 0)
       elseif wx2 >= right - edge and wx1 <= right and wy1 > top + edge then
         gfx.dock(3*256+1)
-        reaper.Main_OnCommand(41601, 0) -- Docker: Show in right of main window
+        reaper.Main_OnCommand(41601, 0)
       end
     end
     reaper.PreventUIRefresh(-1)
@@ -3798,7 +3427,6 @@ function on_lmb_up()
     GUI.drag = false
   end
   if GUI.focus_arrange_view then
-    -- custom.152: no element under the press (outside every element) = nil; don't index it
     local ae = GUI.active_element
     if not search_box.is_focused and not GUI.edit_box_has_focus and not (ae and ae.type == "edit box") then
       setCursorContext()
@@ -3808,8 +3436,7 @@ end
 
 ------------------------------------------------------------
 function on_lmb_double_click()
-  -- Toggle "Show all tracks" when left clicking on empty area
-  if GUI.active_element and GUI.active_element.type == "main frame" then -- custom.152
+  if GUI.active_element and GUI.active_element.type == "main frame" then
     main_menu.show_only_tagged_tracks = not main_menu.show_only_tagged_tracks
     update_visibility()
   end
@@ -3832,18 +3459,13 @@ function on_rmb_up()
   if GUI.drag then
     GUI.drag = false
   end
-  if GUI.active_element and GUI.active_element.type == "main frame" then -- custom.152
-    show_main_menu(x, y)
-   -- GUI.active_element = nil
+  if GUI.active_element and GUI.active_element.type == "main frame" then
+    show_main_menu()
   end
-  -- custom.29: don't take the focus away from the rule editor that was just opened
   if GUI.focus_arrange_view and not RuleEditor.just_opened then
-    local ae = GUI.active_element -- custom.152
+    local ae = GUI.active_element
     if not search_box.is_focused and not GUI.edit_box_has_focus and not (ae and ae.type == "edit box") then
       if script.is_linux then
-        -- custom.17 (Linux): giving focus to the arrange view BEFORE the tag's
-        -- context menu opens makes that menu close immediately. Defer it until
-        -- the menu has been handled (see end of mouse handling in mainloop).
         GUI.pending_focus_arrange = true
       else
         setCursorContext()
@@ -3853,10 +3475,10 @@ function on_rmb_up()
 end
 
 ------------------------------------------------------------
--- custom.138: one place to change the font size (Ctrl+wheel and the Settings slider)
+-- One place to change the font size (Ctrl+wheel and the Settings slider)
 function tt_set_font_size(n)
   local p = properties.buttons
-  p.font_size = math.max(13, math.min(40, floor(n + 0.5))) -- custom.139: min 13
+  p.font_size = math.max(13, math.min(40, floor(n + 0.5)))
   gfx.setfont(1, tt_font(p.font), p.font_size)
   update_small_font()
   update_all_buttons_w()
@@ -3866,36 +3488,8 @@ function tt_set_font_size(n)
   store_state()
 end
 
-function on_mouse_wheel_up()
-  local p = properties.buttons
-  p.font_size = p.font_size + 1
-  if p.font_size > 40 then
-    p.font_size = 40
-  end
-  gfx.setfont(1, tt_font(p.font), p.font_size)
-  update_small_font() -- custom.48
-  update_all_buttons_w()
-  search_box.fnt_sz = p.font_size
-  search_box:set_h_by_font_size()
-  update_button_positions()
-  store_state()
-end
-
-------------------------------------------------------------
-function on_mouse_wheel_down()
-  local p = properties.buttons
-  p.font_size = p.font_size - 1
-  if p.font_size < 13 then -- custom.139: min 13
-    p.font_size = 13
-  end
-  gfx.setfont(1, tt_font(p.font), p.font_size)
-  update_small_font() -- custom.48
-  update_all_buttons_w()
-  search_box.fnt_sz = p.font_size
-  search_box:set_h_by_font_size()
-  update_button_positions()
-  store_state()
-end
+function on_mouse_wheel_up() tt_set_font_size(properties.buttons.font_size + 1) end
+function on_mouse_wheel_down() tt_set_font_size(properties.buttons.font_size - 1) end
 
 ------------------------------------------------------------
 function get_mod_keys()
@@ -3907,21 +3501,18 @@ end
 ------------------------------------------------------------
 function get_mouse_btn_states()
   get_mod_keys()
-  --     left btn down   right btn down  middle btn down
   return mouse.cap&1==1, mouse.cap&2==2, mouse.cap&64==64
 end
 
 ------------------------------------------------------------
 function get_mouse_cursor_context()
-  if GUI.active_element then
-  end
-  local mb = GUI.elements.master_button -- custom.42
+  local mb = GUI.elements.master_button
   if mb and main_menu.show_master_button and mb:mouseIN() then
     return mb, 1
   end
-  local allb = GUI.elements.all_button -- custom.76
+  local allb = GUI.elements.all_button
   if allb and main_menu.show_all_button and allb:mouseIN() then return allb, 1 end
-  if main_menu.show_folder_buttons then -- custom.40
+  if main_menu.show_folder_buttons then
     for i, ab in ipairs(GUI.elements.folder_action_buttons or {}) do
       if ab:mouseIN() then return ab, i end
     end
@@ -3935,7 +3526,7 @@ function get_mouse_cursor_context()
       end
     end
   end
-  do -- custom.102: was "if not hide_and_disable_all_buttons"
+  do
 
     local ft = GUI.elements.buttons.folder_type
     local st = GUI.elements.buttons.selection_type
@@ -3943,18 +3534,18 @@ function get_mouse_cursor_context()
 
     for i=1, #ft do
       local btn = ft[i]
-      if btn:mouseIN() then
+      if not btn.hidden and btn:mouseIN() then
         return btn, i
       end
     end
 
     for i=1, #st do
       local btn = st[i]
-      if not btn.hidden and btn:mouseIN() then -- custom.25: hidden separators can't be clicked
+      if not btn.hidden and btn:mouseIN() then
         return btn, i
       end
     end
-    if main_menu.show_plus_button ~= false and btn_add_new:mouseIN() and reaper.GetSelectedTrack(0, 0) then -- custom.45 / custom.137
+    if main_menu.show_plus_button ~= false and btn_add_new:mouseIN() and reaper.GetSelectedTrack(0, 0) then
       return btn_add_new, 1
     end
   end
@@ -3968,12 +3559,6 @@ end
 ------------------------------------------------------------
 function get_mouse_state()
   mouse.x_screen, mouse.y_screen = reaper.GetMousePosition()
-  -- custom.142: the mouse BUTTONS come from the window itself (always right for its own clicks);
-  -- the keys (Ctrl 4, Shift 8, Alt 16, Win 32) count if the system OR the window sees them.
-  -- Before, any difference between the system state and the window state wiped the whole frame as
-  -- "a click outside": the system often sees the button released a frame earlier, so the release
-  -- was lost and the click did nothing (often with Ctrl / Shift). A click outside the window now
-  -- only takes the focus away from the search box. (Also replaces the Linux fix of custom.15.)
   local js = reaper.JS_Mouse_GetState(0xFF)
   local g = gfx.mouse_cap
   local over_win = gfx.mouse_x >= 0 and gfx.mouse_x < gfx.w and gfx.mouse_y >= 0 and gfx.mouse_y < gfx.h
@@ -3989,11 +3574,6 @@ function get_mouse_state()
   mouse.moved = mouse.x_screen ~= mouse.last_x_screen or mouse.y_screen ~= mouse.last_y_screen
   mouse.lmb_down, mouse.rmb_down = get_mouse_btn_states()
   mouse.down = mouse.lmb_down or mouse.rmb_down
-  -- custom.143: a NEW press = no mouse button down at the previous frame. The keys must not count:
-  -- since custom.137 / 142, Shift or Ctrl held before the click made last_cap non-zero, so the
-  -- tag under the mouse was never picked and Shift+click, Ctrl+Shift+click, Exclude did nothing.
-  -- custom.152: done here, before on_lmb_down, so a double click checks the element under THIS
-  -- press (it used the element of the previous press, nil if that press hit no element).
   if mouse.last_cap & 0x43 == 0 and mouse.down then
     GUI.active_element, GUI.active_element_index = get_mouse_cursor_context()
   end
@@ -4007,10 +3587,8 @@ function get_mouse_state()
     on_rmb_up()
   elseif mouse.wheel ~= 0 then
     if mouse.ctrl or gfx.mouse_cap & 4 == 4 then
-      -- custom.114: Ctrl+wheel = font size (was the plain wheel)
       if mouse.wheel > 0 then on_mouse_wheel_up() else on_mouse_wheel_down() end
     else
-      -- custom.114: wheel = scroll the tag list
       local step = (gfx.texth + properties.buttons.pad_y) * 3
       tag_scroll_by(mouse.wheel > 0 and -step or step)
     end
@@ -4018,7 +3596,7 @@ function get_mouse_state()
 end
 
 ------------------------------------------------------------
--- custom.14: resize grip for the floating window on Linux.
+-- Resize grip for the floating window on Linux
 local function resize_grip_enabled()
   return script.is_linux and gfx.dock(-1)&1 == 0 and reaper.JS_Window_Resize ~= nil
 end
@@ -4029,7 +3607,7 @@ local function mouse_in_resize_grip()
      and gfx.mouse_y >= gfx.h - s and gfx.mouse_y <= gfx.h
 end
 
--- Returns true while the grip owns the mouse (other mouse handling is skipped).
+-- Returns true while the grip owns the mouse (other mouse handling is skipped)
 local function handle_resize_grip()
   local g = resize_grip
   if not resize_grip_enabled() then
@@ -4049,10 +3627,6 @@ local function handle_resize_grip()
       end
     else
       g.active = false
-      -- custom.152: the system sees the release a frame or more before the window does
-      -- (custom.142). Without this, the window still reported the button down on the next
-      -- frame, which looked like a NEW press, often with the mouse outside every element
-      -- (active element = nil), and its release crashed in on_lmb_up.
       g.wait_release = true
       store_state()
     end
@@ -4090,47 +3664,15 @@ local function draw_resize_grip()
 end
 
 ------------------------------------------------------------
--- custom.29: RULE TAGS (contains / glob / regex)
---
--- A rule tag holds a rule instead of a fixed track list:
---   pattern, match mode (contains / glob / regex), Aa (ignore case),
---   filter (folder, inside a folder, instrument, MIDI input, receives, no name),
---   and an option to include the children of matched folder tracks.
--- Its tracks are recomputed whenever the project changes.
---
--- The matching engine (lib/regex.lua + lib/matcher.lua, unmodified) comes from
--- AutoColor by Michal Bartak (MaXyM): https://michal-bartak.github.io/Reaper-AutoColor/
---
---   MIT License
---
---   Copyright (c) 2026 Michal Bartak
---
---   Permission is hereby granted, free of charge, to any person obtaining a copy
---   of this software and associated documentation files (the "Software"), to deal
---   in the Software without restriction, including without limitation the rights
---   to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
---   copies of the Software, and to permit persons to whom the Software is
---   furnished to do so, subject to the following conditions:
---
---   The above copyright notice and this permission notice shall be included in all
---   copies or substantial portions of the Software.
---
---   THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
---   IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
---   FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
---   AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
---   LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
---   OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
---   SOFTWARE.
 ------------------------------------------------------------
 
-local Matcher = require "matcher" -- lib/matcher.lua (uses lib/regex.lua)
+local Matcher = require "matcher"
 
 RuleTags = {}
-RuleTags.MODE_KEYS     = { "substring", "glob", "regex" }   -- matcher.lua names
-RuleTags.MODE_LABELS   = { "contains", "glob", "regex" }    -- shown to the user
+RuleTags.MODE_KEYS     = { "substring", "glob", "regex" }
+RuleTags.MODE_LABELS   = { "Contains", "Glob", "Regex" }
 RuleTags.FILTERS       = { "", "folder", "children", "instrument", "midi_in", "midi_items", "audio_items",
-                           "bus", "unnamed" } -- custom.36: midi_items, audio_items
+                           "bus", "unnamed" }
 RuleTags.FILTER_LABELS = { "none", "is a folder track", "is inside a folder", "has an instrument",
                            "has a MIDI input", "has MIDI items", "has audio items",
                            "has receives", "has no name" }
@@ -4147,7 +3689,7 @@ function RuleTags.new_rule()
            invert = false, color = nil }
 end
 
--- Plain copy with only known fields and values (used for saved data too).
+-- Plain copy with only known fields and values (used for saved data too)
 function RuleTags.sanitize(r)
   r = type(r) == "table" and r or {}
   local out = RuleTags.new_rule()
@@ -4158,33 +3700,28 @@ function RuleTags.sanitize(r)
     if r.filter == k then out.filter = k end
   end
   out.children = r.children and true or false
-  out.parent = r.parent and true or false -- custom.30: Fl column
-  out.invert = r.invert and true or false -- custom.35: Not column
-  if math.type(r.color) == "integer" or type(r.color) == "number" then -- custom.35: Colour column (0xRRGGBB)
+  out.parent = r.parent and true or false
+  out.invert = r.invert and true or false
+  if math.type(r.color) == "integer" or type(r.color) == "number" then
     out.color = math.floor(r.color) & 0xFFFFFF
   end
   return out
 end
 
--- Returns a matcher, or true (empty pattern = every name), or nil, err, pos.
+-- Returns a matcher, or true (empty pattern = every name), or nil, err, pos
 function RuleTags.compile(r)
   if r.pattern == "" then return true end
   return Matcher.compile(r.mode, r.pattern, r.ci)
 end
 
--- custom.125: does the track hold an instrument plugin? Any instrument counts, even bypassed,
--- offline, or inside a container (nested containers too).
--- custom.47 / custom.109: fx_type, then the original name, then the shown name ("VSTi: ...").
--- If REAPER says nothing about a plugin (offline), the track chunk is read as a last resort.
--- custom.126: also for any offline plugin or container, and for a container that looks empty.
 local function fx_is_instrument(tr, fx)
-  local ok, typ = reaper.TrackFX_GetNamedConfigParm(tr, fx, "fx_type") -- VSTi, VST3i, CLAPi, AUi, LV2i, DXi...
+  local ok, typ = reaper.TrackFX_GetNamedConfigParm(tr, fx, "fx_type")
   if ok and typ:match("i$") then return true end
   local ok2, orig = reaper.TrackFX_GetNamedConfigParm(tr, fx, "original_name")
   if ok2 and orig:match("^%w+i:") then return true end
   local _, name = reaper.TrackFX_GetFXName(tr, fx, "")
   if name:match("^%w+i:") then return true end
-  return false, not (ok and typ ~= "") -- second value: nothing known about this plugin
+  return false, not (ok and typ ~= "")
 end
 
 function track_has_instrument(tr)
@@ -4193,13 +3730,11 @@ function track_has_instrument(tr)
   local function scan(fx, depth)
     local yes, unk = fx_is_instrument(tr, fx)
     if yes then return true end
-    -- custom.126: an offline plugin or container says little or nothing about itself
-    -- (an offline container even reports no plugin inside): read the chunk then
     if reaper.TrackFX_GetOffline(tr, fx) then unknown = true end
     local okt, typ = reaper.TrackFX_GetNamedConfigParm(tr, fx, "fx_type")
     local okc, cnt = reaper.TrackFX_GetNamedConfigParm(tr, fx, "container_count")
     cnt = okc and tonumber(cnt) or 0
-    if okt and typ == "Container" and cnt == 0 then unknown = true end -- container that looks empty
+    if okt and typ == "Container" and cnt == 0 then unknown = true end
     if cnt > 0 and depth < 8 then
       for i = 0, cnt - 1 do
         local oki, addr = reaper.TrackFX_GetNamedConfigParm(tr, fx, "container_item." .. i)
@@ -4215,7 +3750,6 @@ function track_has_instrument(tr)
     if scan(fx, 0) then return true end
   end
   if unknown then
-    -- last resort: the chunk always keeps the plugin type, e.g. <VST "VSTi: Vital (Vital Audio)"
     local ok, chunk = reaper.GetTrackStateChunk(tr, "", false)
     if ok and chunk:find('<%w+ "%w+i:') then return true end
   end
@@ -4227,27 +3761,23 @@ local function rt_track_passes_filter(tr, name, f)
   if f == "unnamed" then return name == "" end
   if f == "folder" then return reaper.GetMediaTrackInfo_Value(tr, "I_FOLDERDEPTH") == 1 end
   if f == "children" then return reaper.GetParentTrack(tr) ~= nil end
-  if f == "instrument" then return track_has_instrument(tr) end -- custom.125
+  if f == "instrument" then return track_has_instrument(tr) end
   if f == "midi_in" then
     local rec = reaper.GetMediaTrackInfo_Value(tr, "I_RECINPUT")
     return rec >= 0 and (math.floor(rec) & 4096) ~= 0
   end
   if f == "bus" then return reaper.GetTrackNumSends(tr, -1) > 0 end
   if f == "midi_items" or f == "audio_items" then
-    -- custom.36: what the track really contains (active take of its items);
-    -- stops at the first item of the wanted kind
     local want_midi = f == "midi_items"
     for j = 0, reaper.CountTrackMediaItems(tr) - 1 do
       local take = reaper.GetActiveTake(reaper.GetTrackMediaItem(tr, j))
       if take then
         if reaper.TakeIsMIDI(take) then
           if want_midi then
-            -- custom.37: an empty MIDI item (no note, CC or sysex) does not count
             local _, notes, ccs, sysex = reaper.MIDI_CountEvts(take)
             if (notes or 0) + (ccs or 0) + (sysex or 0) > 0 then return true end
           end
         elseif not want_midi then
-          -- custom.37: a take without real audio (empty source, zero length) does not count
           local src = reaper.GetMediaItemTake_Source(take)
           if src then
             local typ = reaper.GetMediaSourceType(src, "")
@@ -4262,30 +3792,28 @@ local function rt_track_passes_filter(tr, name, f)
   return false
 end
 
--- Tracks of the current project that the rule matches, in track order.
--- Returns tracks, guids, timed_out (a pattern was too slow on some name), err, errpos
+-- Tracks of the current project that the rule matches, in track order
 function RuleTags.match(r)
   local tracks, guids = {}, {}
   local m, err, errpos = RuleTags.compile(r)
   if not m then return tracks, guids, false, err, errpos end
   local timed_out = false
-  local depth = 0                 -- folder depth of the current track
-  local children_of = nil         -- depth of a folder whose children follow it (included, or excluded with Not)
+  local depth = 0
+  local children_of = nil
   for i = 0, reaper.CountTracks(0) - 1 do
     local tr = reaper.GetTrack(0, i)
     if children_of and depth <= children_of then children_of = nil end
     local hit
     if children_of ~= nil then
-      hit = not r.invert -- inside a matched folder: included, or excluded with Not
+      hit = not r.invert
     else
       local _, name = reaper.GetSetMediaTrackInfo_String(tr, "P_NAME", "", false)
       local ok, why = true, nil
       if m ~= true then ok, why = m:test(name) end
-      if why == "budget" then timed_out = true; ok = true end -- too slow: never kept (with or without Not)
+      if why == "budget" then timed_out = true; ok = true end
       if r.invert then
-        -- custom.35 Not: keep the tracks whose name does NOT match
         if ok and r.children and reaper.GetMediaTrackInfo_Value(tr, "I_FOLDERDEPTH") == 1 then
-          children_of = depth -- excluded folder: its tracks are excluded too
+          children_of = depth
         end
         hit = (not ok) and rt_track_passes_filter(tr, name, r.filter)
         if why == "budget" then hit = false end
@@ -4306,41 +3834,30 @@ function RuleTags.match(r)
   return tracks, guids, timed_out
 end
 
--- Recompute the tracks of one rule tag. Returns true if they changed.
+-- Recompute the tracks of one rule tag
+function RuleTags.key(r)
+  return table.concat({ r.mode or "", r.pattern or "", tostring(r.ci), r.filter or "",
+                        tostring(r.children), tostring(r.invert) }, "\0")
+end
+
 function RuleTags.refresh(btn)
-  local tracks, guids = RuleTags.match(btn.rule)
+  local tracks, guids, timed_out, err, errpos = RuleTags.match(btn.rule)
   local old = table.concat(btn.track_guids or {}, ",")
   btn.tracks, btn.track_guids = tracks, guids
+  btn.match_timed_out, btn.match_err, btn.match_errpos = timed_out, err, errpos
+  btn.rt_key, btn.stale = RuleTags.key(btn.rule), false
   return table.concat(guids, ",") ~= old
 end
 
-------------------------------------------------------------
--- custom.36: the rules are kept IN EACH PROJECT (project ext state "rules"),
--- like Stem Manager. Save... writes them to a *.ttrules file (the "presets"
--- folder next to this script by default), Load... copies a file into the
--- current project. Nothing links a project to a file afterwards.
-------------------------------------------------------------
-RuleStore = {}
-RuleStore.DEFAULT_SET = "Home"
-RuleStore.dir = script.dir .. "/presets"
-RuleStore.EXT = ".ttrules"
--- file of custom.32-34 (one-time copy into the projects that used it; never modified)
-RuleStore.old_path = reaper.GetResourcePath() .. "/Data/spk77_TrackTags_rules.txt"
-
-local function rs_norm_rules(t) -- also RuleStore.norm_rules
-  local out = {}
-  for _, e in ipairs(type(t) == "table" and t or {}) do
-    if type(e) == "table" and type(e.id) == "string" then
-      out[#out + 1] = { id = e.id,
-                        lbl = (type(e.lbl) == "string" and e.lbl ~= "") and e.lbl or "Tag",
-                        rule = RuleTags.sanitize(e.rule),
-                        visible = e.visible ~= false }
-    end
-  end
-  return out
+function RuleTags.refresh_if_needed(btn)
+  if btn.rt_key ~= RuleTags.key(btn.rule) or btn.stale then return RuleTags.refresh(btn) end
+  return false
 end
 
-RuleStore.norm_rules = function(t) return rs_norm_rules(t) end
+------------------------------------------------------------
+------------------------------------------------------------
+RuleStore = {}
+RuleStore.dir = script.dir .. "/presets"
 
 local function rs_read(path)
   local f = io.open(path, "r")
@@ -4350,7 +3867,7 @@ local function rs_read(path)
   return s
 end
 
--- Writes a file safely (temporary file, then rename). Returns true on success.
+-- Writes a file safely (temporary file, then rename)
 local function rs_write(path, text)
   local tmp = path .. ".tmp"
   local f = io.open(tmp, "w")
@@ -4360,7 +3877,7 @@ local function rs_write(path, text)
   end
   f:write(text)
   f:close()
-  if not os.rename(tmp, path) then -- Windows: rename does not replace
+  if not os.rename(tmp, path) then
     os.remove(path)
     if not os.rename(tmp, path) then
       reaper.ShowConsoleMsg("Lolol Track Tags: cannot save " .. path .. "\n")
@@ -4370,22 +3887,6 @@ local function rs_write(path, text)
   return true
 end
 
--- Rules of a *.ttrules file (custom.35 rule-set files and custom.36 files),
--- or nil, error message.
-function RuleStore.read_file(path)
-  local s = rs_read(path)
-  if not s or s == "" then return nil, "file empty or not found" end
-  local ok, t = pcall(unpickle, s)
-  if not ok or type(t) ~= "table" then return nil, "file unreadable" end
-  if type(t.rules) == "table" then return rs_norm_rules(t.rules) end
-  return rs_norm_rules(t) -- plain list
-end
-
-
--- Kept so that older calls keep working: there are no shared sets any more.
-function rules_is_locked() return false end
-
--- Rule tags in row order (rule_pos, then id: a fixed order).
 function rule_buttons_in_order()
   local list = {}
   for _, b in ipairs(GUI.elements.buttons.selection_type or {}) do
@@ -4399,24 +3900,12 @@ function rule_buttons_in_order()
   return list
 end
 
--- The rules of the current buttons, in row order, as plain data.
-function rules_list_from_buttons()
-  local list = {}
-  for i, b in ipairs(rule_buttons_in_order()) do
-    b.rule_pos = i
-    list[#list + 1] = { id = b.id, lbl = b.lbl, rule = RuleTags.sanitize(b.rule),
-                        visible = b.visible ~= false }
-  end
-  return list
-end
-
--- The rules are part of the project: saving them = saving the buttons.
+-- The rules are part of the project: saving them = saving the buttons
 function rules_save_global()
   store_btns()
   return true
 end
 
--- Save pending edits of the rules window now (quitting).
 function rules_flush()
   if RuleEditor and RuleEditor.dirty_at then
     RuleEditor.dirty_at = nil
@@ -4424,8 +3913,7 @@ function rules_flush()
   end
 end
 
--- Create rule tag buttons from a list of rules.
---   states: { [rule id] = true } for the rule tags switched on in this project.
+-- Create rule tag buttons from a list of rules
 function rules_create_buttons(list, states)
   states = states or {}
   for i, e in ipairs(list) do
@@ -4436,8 +3924,8 @@ function rules_create_buttons(list, states)
     btn.visible = e.visible ~= false
     btn.rule_pos = i
     btn.toggle_state = (btn.visible and states[e.id] == true) or false
-    btn.excluded = btn.visible and states[e.id] == "ex" or false -- custom.45
-    btn.required = btn.visible and states[e.id] == "req" or false -- custom.46
+    btn.excluded = btn.visible and states[e.id] == "ex" or false
+    btn.required = btn.visible and states[e.id] == "req" or false
     RuleTags.refresh(btn)
     btn.lbl_w, btn.lbl_h = gfx.measurestr(btn.lbl)
     btn:update_w_by_lbl_w()
@@ -4445,21 +3933,15 @@ function rules_create_buttons(list, states)
   return #list
 end
 
-
--- Replace the rule tags of the project by `list` (Load...).
-
 ------------------------------------------------------------
--- custom.38: Load / Save the WHOLE Track Tags configuration (main menu):
--- every tag (folder, selection, rule), separators, manual order, custom colours,
--- layout and button settings. Not saved: which tags are on, window position.
--- In another project, the tracks of folder / selection tags are found by name.
 ------------------------------------------------------------
 local CONFIG_EXT = ".ttconf"
 local CONFIG_FILTER = "Track Tags configuration (*.ttconf)\0*.ttconf\0All files (*.*)\0*.*\0\0"
 local CONFIG_MENU_KEYS = { "button_ordering", "show_closest_parent",
                            "show_titlebar", "show_search_box", "show_folder_buttons",
                            "show_master_button", "show_track_count", "keep_pinned_visible", "show_all_button",
-                           "show_type_icons", "show_plus_button", "bar_bg_custom", "bar_bg_color" }
+                           "show_type_icons", "show_plus_button", "bar_bg_custom", "bar_bg_color",
+                           "tag_text_left" }
 
 local function config_project_basename()
   local _, fn = reaper.EnumProjects(-1, "")
@@ -4473,7 +3955,7 @@ local function config_track_ref(tr)
   return { guid = reaper.GetTrackGUID(tr), name = name }
 end
 
--- custom.93: the data part of config_save, also used for undo snapshots (for_undo: + on/off states)
+-- The data part of config_save, also used for undo snapshots (for_undo: + on/off states)
 function config_build_data(for_undo)
   local data = { kind = "Track Tags configuration", version = 1,
                  main_menu = {}, properties = {}, buttons = {}, manual_order = {} }
@@ -4485,7 +3967,7 @@ function config_build_data(for_undo)
     local e = { type = btn.type, id = btn.id, lbl = btn.lbl, custom_color = btn.custom_color,
                 anchor_id = btn.anchor_id, before = btn.before }
     if for_undo then e.toggle_state, e.required, e.excluded = btn.toggle_state, btn.required, btn.excluded end
-    if btn.type ~= "rule" and btn.type ~= "separator" then e.visible = btn.visible ~= false end -- custom.117
+    if btn.type ~= "rule" then e.visible = btn.visible ~= false end
     if btn.type == "rule" then
       e.rule = RuleTags.sanitize(btn.rule)
       e.visible = btn.visible ~= false
@@ -4517,7 +3999,7 @@ function config_save()
     return
   end
   if rs_write(path, pickle(data)) then
-    TT_LAST_CONFIG = path:match("[^/\\]+$") -- custom.111
+    TT_LAST_CONFIG = path:match("[^/\\]+$")
     reaper.ShowMessageBox("Configuration saved (" .. #data.buttons .. " items):\n" .. path, "Lolol Track Tags", 0)
   end
 end
@@ -4536,8 +4018,8 @@ function config_load()
        "Lolol Track Tags", 1) ~= 1 then
     return
   end
-  tt_undo_push("load configuration") -- custom.93
-  TT_LAST_CONFIG = path:match("[^/\\]+$") -- custom.111
+  tt_undo_push("load configuration")
+  TT_LAST_CONFIG = path:match("[^/\\]+$")
   local created, missing = config_apply_data(data, false)
   local msg_txt = "Configuration loaded: " .. created .. " tags."
   if #missing > 0 then
@@ -4547,10 +4029,51 @@ function config_load()
   reaper.ShowMessageBox(msg_txt, "Lolol Track Tags", 0)
 end
 
--- custom.93: rebuild every tag from config data (a .ttconf file, or an undo snapshot when for_undo:
--- then the on/off states come back too and the settings are left as they are)
-function config_apply_data(data, for_undo)
-  -- tracks of this project, by name (for files saved from another project)
+TT_DEFAULT_KEY = "default_config"
+function tt_default_config_path()
+  local p = reaper.GetExtState(TT_GLOBAL_SECTION, TT_DEFAULT_KEY)
+  return p ~= "" and p or nil
+end
+
+local function tt_read_config_file(path)
+  local okp, data = pcall(unpickle, rs_read(path) or "")
+  if okp and type(data) == "table" and data.kind == "Track Tags configuration" and type(data.buttons) == "table" then
+    return data
+  end
+  return nil
+end
+
+function tt_apply_default_config()
+  local path = tt_default_config_path()
+  if not path or not reaper.file_exists(path) then return false end
+  local data = tt_read_config_file(path)
+  if not data then return false end
+  TT_NO_DIRTY = true
+  local ok, err = pcall(config_apply_data, data, false, true)
+  TT_NO_DIRTY = false
+  if not ok then reaper.ShowConsoleMsg("Lolol Track Tags: default configuration not applied\n" .. tostring(err) .. "\n") end
+  return ok
+end
+
+function tt_choose_default_config()
+  reaper.RecursiveCreateDirectory(RuleStore.dir, 0)
+  local ok, path = reaper.JS_Dialog_BrowseForOpenFiles("Default Track Tags configuration", RuleStore.dir, "",
+                                                        CONFIG_FILTER, false)
+  if ok ~= 1 or not path or path == "" then return end
+  if not tt_read_config_file(path) then
+    reaper.ShowMessageBox("This file is not a readable Track Tags configuration:\n" .. path, "Lolol Track Tags", 0)
+    return
+  end
+  reaper.SetExtState(TT_GLOBAL_SECTION, TT_DEFAULT_KEY, path, true)
+  local n = #GUI.elements.buttons.folder_type + #GUI.elements.buttons.selection_type
+  if n == 0 and reaper.ShowMessageBox("This project has no tags.\n\nGive it the default configuration now?",
+                                      "Lolol Track Tags", 4) == 6 then
+    tt_undo_push("default configuration")
+    tt_apply_default_config()
+  end
+end
+
+function config_apply_data(data, for_undo, tags_only)
   local by_name = {}
   for i = 0, reaper.CountTracks(0) - 1 do
     local tr = reaper.GetTrack(0, i)
@@ -4582,7 +4105,8 @@ function config_apply_data(data, for_undo)
         local btn = Buttons:create_new("separator")
         btn.id = e.id or btn.id
         btn.anchor_id, btn.before = e.anchor_id, e.before
-        btn.lbl = type(e.lbl) == "string" and e.lbl or "" -- custom.48: separator title
+        btn.lbl = type(e.lbl) == "string" and e.lbl or ""
+        btn.visible = e.visible ~= false
         btn.toggle_state = false
         btn:update_lbl_size()
         btn:update_w_by_lbl_w()
@@ -4601,7 +4125,7 @@ function config_apply_data(data, for_undo)
           for _, tr in ipairs(find_tracks(ref, e.type == "folder parent")) do
             if not seen[tr] then seen[tr] = true; tracks[#tracks + 1] = tr end
           end
-          if e.type == "folder parent" and #tracks > 0 then break end -- one parent track
+          if e.type == "folder parent" and #tracks > 0 then break end
         end
         if #tracks == 0 then
           missing[#missing + 1] = lbl
@@ -4612,7 +4136,7 @@ function config_apply_data(data, for_undo)
           btn.custom_color = color
           btn.toggle_state = (for_undo and e.toggle_state) or false
           if for_undo then btn.required, btn.excluded = e.required, e.excluded end
-          btn.visible = e.visible ~= false -- custom.117
+          btn.visible = e.visible ~= false
           for _, tr in ipairs(tracks) do
             btn.tracks[#btn.tracks + 1] = tr
             btn.track_guids[#btn.track_guids + 1] = reaper.GetTrackGUID(tr)
@@ -4630,8 +4154,7 @@ function config_apply_data(data, for_undo)
     if type(id) == "string" then GUI.manual_order[#GUI.manual_order + 1] = id end
   end
 
-  -- settings
-  if not for_undo then
+  if not for_undo and not tags_only then
   for _, k in ipairs(CONFIG_MENU_KEYS) do
     if type(data.main_menu) == "table" and data.main_menu[k] ~= nil then main_menu[k] = data.main_menu[k] end
   end
@@ -4641,13 +4164,13 @@ function config_apply_data(data, for_undo)
     end
   end
   gfx.setfont(1, tt_font(properties.buttons.font), properties.buttons.font_size)
-  update_small_font() -- custom.48
+  update_small_font()
   search_box.fnt_sz = properties.buttons.font_size
   search_box:set_h_by_font_size()
   if main_menu.show_titlebar then set_window_style("", true) else set_window_style("WS_BORDER", true) end
-  if RuleEditor then RuleEditor.undo, RuleEditor.sel_id, RuleEditor.edit_gen = {}, nil, (RuleEditor.edit_gen or 0) + 1 end
-  end -- custom.93: not for_undo
-  if for_undo and RuleEditor then RuleEditor.edit_gen = (RuleEditor.edit_gen or 0) + 1 end
+  if RuleEditor then RuleEditor.sel_id, RuleEditor.edit_gen = nil, (RuleEditor.edit_gen or 0) + 1 end
+  end
+  if (for_undo or tags_only) and RuleEditor then RuleEditor.edit_gen = (RuleEditor.edit_gen or 0) + 1 end
 
   remove_obsolete_buttons()
   update_all_buttons_w()
@@ -4661,9 +4184,6 @@ function config_apply_data(data, for_undo)
 end
 
 ------------------------------------------------------------
--- custom.93: undo / redo of the tag edits (create, remove, move, rename, separators).
--- REAPER's own undo does not see the tags, so the script keeps its own snapshots.
--- Switching tags on/off is not recorded. One history per project, 30 steps.
 TT_UNDO_MAX = 30
 TT_UNDO = { proj = nil, undo = {}, redo = {} }
 local function tt_undo_check_project()
@@ -4692,40 +4212,55 @@ function tt_redo() tt_undo_step(TT_UNDO.redo, TT_UNDO.undo) end
 function tt_undo_label() tt_undo_check_project(); local t = TT_UNDO.undo[#TT_UNDO.undo]; return t and t.label end
 function tt_redo_label() tt_undo_check_project(); local t = TT_UNDO.redo[#TT_UNDO.redo]; return t and t.label end
 
--- Recompute every rule tag; update the display only if something changed.
+-- What the rules look at, for every track (name, folder, FX, items, MIDI input, receives)
+local function rules_project_signature()
+  local t = {}
+  for i = 0, reaper.CountTracks(0) - 1 do
+    local tr = reaper.GetTrack(0, i)
+    local _, nm = reaper.GetSetMediaTrackInfo_String(tr, "P_NAME", "", false)
+    t[#t + 1] = tostring(tr) .. "\1" .. nm .. "\1" .. reaper.GetMediaTrackInfo_Value(tr, "I_FOLDERDEPTH")
+      .. "\1" .. reaper.TrackFX_GetCount(tr) .. "\1" .. reaper.CountTrackMediaItems(tr)
+      .. "\1" .. reaper.GetMediaTrackInfo_Value(tr, "I_RECINPUT") .. "\1" .. reaper.GetTrackNumSends(tr, -1)
+  end
+  return table.concat(t, "\0")
+end
+RULES_FULL_EVERY = 5
+
+-- Recompute every rule tag
 function rule_tags_on_project_change()
+  local sig, now = rules_project_signature(), reaper.time_precise()
+  if sig == GUI.rules_sig and now - (GUI.rules_full or 0) < RULES_FULL_EVERY then return false end
+  GUI.rules_sig, GUI.rules_full = sig, now
   local changed, active_changed = false, false
   for _, b in ipairs(GUI.elements.buttons.selection_type or {}) do
     if b.type == "rule" and b.rule and not b.removed then
-      if RuleTags.refresh(b) then
+      if b.visible == false then
+        b.stale = true
+      elseif RuleTags.refresh(b) then
         changed = true
         if b.toggle_state then active_changed = true end
       end
     end
   end
-  if not changed then return end
+  if not changed then return true end
   sort_buttons()
   update_button_positions()
   update_buttons_color()
   if active_changed then update_visibility() end
+  return true
 end
 
 ------------------------------------------------------------
--- custom.30: RULES WINDOW (ReaImGui 0.10), same layout and look as AutoColor's
--- configuration window, without tabs (tracks only).
--- lib/theme.lua is AutoColor's own theme, unmodified (MIT, see lib/LICENSE-AutoColor.txt).
 ------------------------------------------------------------
 
-RuleEditor = { open = false, undo = {}, tester = { mode = "substring", pattern = "", subject = "" } }
+RuleEditor = { open = false, tester = { mode = "substring", pattern = "", subject = "" } }
 
-local ImGui = nil -- nil = not loaded yet, false = ReaImGui 0.10+ not available
+local ImGui = nil
 local theme = nil
-local RT_FONT_SIZE = 13 -- custom.153: same text size as Lolol_Startup Actions and Lolol Launcher (was 14)
-local RT_EXT = "lolo_TrackTags" -- ExtState section of the tags window (last tab, position and size)
-local RT_TITLE = "Lolol Track Tags" -- custom.153: title of the tags window (was "Track Tags - tags")
+local RT_FONT_SIZE = 13
+local RT_EXT = "lolo_TrackTags"
+local RT_TITLE = "Lolol Track Tags"
 
--- custom.153: lower table rows and sliders, like Lolol_Startup Actions (less vertical padding
--- inside the controls of a table row)
 local RT_ROW_PAD_Y = 0.18
 local function rt_push_rows(ctx, FS)
   ImGui.PushStyleVar(ctx, ImGui.StyleVar_FramePadding,
@@ -4733,39 +4268,32 @@ local function rt_push_rows(ctx, FS)
 end
 local function rt_pop_rows(ctx) ImGui.PopStyleVar(ctx) end
 
--- custom.153: minimum window size, like Lolol_Startup Actions. Each row of buttons records how
--- wide it needs to be, each tab how high; the sizes measured in one frame are the limits of the
--- next frame, so buttons can no longer be hidden by making the window smaller.
+-- Minimum window size, like Lolol_Startup Actions
 local function rt_need(w, h)
   local E = RuleEditor
   if w then E.need_w = math.max(E.need_w or 0, w) end
   if h then E.need_h = math.max(E.need_h or 0, h) end
 end
--- after the last item of a row (extra: room taken on the right, e.g. a scrollbar)
+-- After the last item of a row (extra: room taken on the right, e.g. a scrollbar)
 local function rt_need_row(ctx, extra)
   local x2 = ImGui.GetItemRectMax(ctx)
   local padx = ImGui.GetStyleVar(ctx, ImGui.StyleVar_WindowPadding)
   rt_need(x2 - (RuleEditor.win_x or 0) + padx + (extra or 0), nil)
 end
--- the content of a tab needs min_h pixels from the cursor down
+-- The content of a tab needs min_h pixels from the cursor down
 local function rt_need_height(ctx, min_h)
   local _, y = ImGui.GetCursorScreenPos(ctx)
   local _, pady = ImGui.GetStyleVar(ctx, ImGui.StyleVar_WindowPadding)
   rt_need(nil, y - (RuleEditor.win_y or 0) + min_h + pady)
 end
 local RT_SAVE_DELAY = 0.5
-local RT_PREVIEW_MAX = 500
 local RT_COL_DIM, RT_COL_OK, RT_COL_ERR, RT_COL_WARN = 0x9A9A9A, 0x5FB36A, 0xC2413B, 0xD9A441
 local function rt_rgba(rgb, a) return ((rgb & 0xFFFFFF) << 8) | (a or 0xFF) end
 
--- custom.144: the tags window takes the background of the REAPER theme (like the bar) and neutral
--- shades of it for frames, buttons, tabs and headers, instead of ImGui's own blue palette.
--- Pushed before theme.push (which derives its own colours from these). Returns how many were pushed.
 function rt_push_reaper_palette(ctx)
   local r, g, b = reaper.ColorFromNative(tt_theme_bg_native())
-  -- custom.145: the window (not the bar) is much darker: the theme background at 35 %
   r, g, b = r * 0.35, g * 0.35, b * 0.35
-  local function shade(k) -- k > 0: towards white
+  local function shade(k)
     local function f(c) return math.floor(c + (255 - c) * k + 0.5) end
     return (f(r) << 24) | (f(g) << 16) | (f(b) << 8) | 0xFF
   end
@@ -4805,7 +4333,7 @@ local function rt_load_imgui()
       local ok, api = pcall(function() return require "imgui" "0.10" end)
       if ok and api then
         ImGui = api
-        theme = require "theme" -- lib/theme.lua
+        theme = require "theme"
       end
     end
   end
@@ -4813,52 +4341,341 @@ local function rt_load_imgui()
 end
 
 ------------------------------------------------------------ rule list helpers
--- Rule tags in row order (rule_pos).
+-- Rule tags in row order (rule_pos)
 local function rt_rules()
-  return rule_buttons_in_order() -- custom.32
+  return rule_buttons_in_order()
 end
 
-local function rt_renumber(list)
-  for i, b in ipairs(list) do b.rule_pos = i end
-end
-
--- Manual sorting: the rule tags keep their slots in the button order, but the
--- slots are filled in row order, so reordering rows reorders the buttons.
-local function rt_sync_manual_slots()
+-- Manual sorting: the order of the rule tags (rule_pos) follows the bar order
+local function rt_sync_rule_pos()
   sync_manual_order()
-  local rules = rt_rules()
-  local is_rule = {}
-  for _, b in ipairs(rules) do is_rule[b.id] = true end
-  local order, k = GUI.manual_order, 0
-  for i = 1, #order do
-    if is_rule[order[i]] then
-      k = k + 1
-      order[i] = rules[k].id
+  local by_id = {}
+  for _, b in ipairs(rt_rules()) do by_id[b.id] = b end
+  local k = 0
+  for _, id in ipairs(GUI.manual_order or {}) do
+    local b = by_id[id]
+    if b then k = k + 1; b.rule_pos = k end
+  end
+end
+
+------------------------------------------------------------ rows of the tag tables
+function tt_tag_rgb(b)
+  local custom = (b.type == "rule" and b.rule and b.rule.color) or b.custom_color
+  if custom then return math.floor(custom) & 0xFFFFFF end
+  if not main_menu.use_track_color then return nil end
+  for _, tr in ipairs(b.tracks or {}) do
+    if reaper.ValidatePtr(tr, "MediaTrack*") then
+      local c = reaper.GetTrackColor(tr)
+      if c ~= 0 then
+        local r, g, bl = reaper.ColorFromNative(c)
+        return (r << 16) | (g << 8) | bl
+      end
+    end
+    if b.type ~= "rule" then break end
+  end
+  return nil
+end
+
+TT_DEFAULT_RGB = 0x707C89
+local RT_COL_HIDDEN_TXT = 0x7A7A7AFF
+local function rt_row_text_push(ctx, row)
+  if row.text_col and not row.pushed then ImGui.PushStyleColor(ctx, ImGui.Col_Text, row.text_col); row.pushed = true end
+end
+local function rt_row_text_pop(ctx, row)
+  if row.pushed then ImGui.PopStyleColor(ctx); row.pushed = false end
+end
+
+local function rt_row_begin(ctx, b)
+  local row = {}
+  local _, y = ImGui.GetCursorScreenPos(ctx)
+  row.top = y
+  local br, bg, bb = floor(GUI.bg_col_r * 255 + 0.5), floor(GUI.bg_col_g * 255 + 0.5), floor(GUI.bg_col_b * 255 + 0.5)
+  if b.type == "separator" then
+    ImGui.TableSetBgColor(ctx, ImGui.TableBgTarget_RowBg0, (br << 24) | (bg << 16) | (bb << 8) | 0xFF)
+    row.text_col = (0.299 * br + 0.587 * bg + 0.114 * bb) / 255 > 0.6 and 0x101010FF or 0xFFFFFFFF
+    rt_row_text_push(ctx, row)
+    return row
+  end
+  local hidden = b.visible == false
+  if hidden then row.text_col = RT_COL_HIDDEN_TXT; rt_row_text_push(ctx, row) end
+  local rgb = tt_tag_rgb(b) or TT_DEFAULT_RGB
+  if rgb then
+    local r, g, bl = (rgb >> 16) & 255, (rgb >> 8) & 255, rgb & 255
+    if hidden then
+      r, g, bl = (r + br) // 2, (g + bg) // 2, (bl + bb) // 2
+    end
+    row.rgba = (r << 24) | (g << 16) | (bl << 8) | 0xFF
+    local lum = (0.299 * r + 0.587 * g + 0.114 * bl) / 255
+    row.icon_col = lum > 0.67 and 0x1A1A1AFF or 0xF5F5F5FF
+  end
+  return row
+end
+
+-- Plain text on a row (dim: secondary text)
+local function rt_row_text(ctx, row, txt, dim)
+  if dim then
+    ImGui.TextColored(ctx, rt_rgba(RT_COL_DIM), txt)
+  else
+    ImGui.Text(ctx, txt)
+  end
+end
+
+-- End of a row (after its last column): a white frame around a selected row
+local function rt_row_end(ctx, row, selected, clip_top)
+  rt_row_text_pop(ctx, row)
+  if not selected then return end
+  local _, cpy = ImGui.GetStyleVar(ctx, ImGui.StyleVar_CellPadding)
+  local y1 = row.top - cpy
+  local y2 = row.top + ImGui.GetFrameHeight(ctx) + cpy
+  local wx, wy = ImGui.GetWindowPos(ctx)
+  local ww, wh = ImGui.GetWindowSize(ctx)
+  if ImGui.GetScrollMaxY(ctx) > 0 then ww = ww - ImGui.GetStyleVar(ctx, ImGui.StyleVar_ScrollbarSize) end
+  local dl = ImGui.GetWindowDrawList(ctx)
+  ImGui.DrawList_PushClipRect(dl, wx, math.max(clip_top or wy, wy), wx + ww, wy + wh, false)
+  ImGui.DrawList_AddRect(dl, wx + 1, y1 + 1, wx + ww - 1, y2 - 1, 0xFFFFFFFF, 0, 0, 2)
+  ImGui.DrawList_PopClipRect(dl)
+end
+
+-- right-click on the row (anywhere on it, fields included)
+local function rt_row_right_clicked(ctx, row)
+  if not ImGui.IsMouseClicked(ctx, ImGui.MouseButton_Right) then return false end
+  if not ImGui.IsWindowHovered(ctx) then return false end
+  local _, cpy = ImGui.GetStyleVar(ctx, ImGui.StyleVar_CellPadding)
+  local _, my = ImGui.GetMousePos(ctx)
+  return my >= row.top - cpy and my < row.top + ImGui.GetFrameHeight(ctx) + cpy
+end
+
+-- Selection of the rows
+local function rt_click_select(ctx, list, b)
+  local E = RuleEditor
+  E.multi = E.multi or {}
+  if ImGui.IsKeyDown(ctx, ImGui.Mod_Ctrl) then
+    if E.multi[b.id] then E.multi[b.id] = nil else E.multi[b.id] = true end
+    E.sel_anchor = b.id
+  elseif ImGui.IsKeyDown(ctx, ImGui.Mod_Shift) and E.sel_anchor then
+    local i1, i2
+    for i, x in ipairs(list) do
+      if x.id == E.sel_anchor then i1 = i end
+      if x == b then i2 = i end
+    end
+    E.multi = {}
+    if i1 and i2 then
+      if i1 > i2 then i1, i2 = i2, i1 end
+      for i = i1, i2 do E.multi[list[i].id] = true end
+    else
+      E.multi[b.id], E.sel_anchor = true, b.id
+    end
+  else
+    E.multi, E.sel_anchor = { [b.id] = true }, b.id
+  end
+  E.sel_id = b.id
+end
+
+-- A field of a row is used: that row becomes the selection, unless it is already in it
+local function rt_select_row(b)
+  local E = RuleEditor
+  if not (E.multi and E.multi[b.id]) then E.multi, E.sel_anchor = { [b.id] = true }, b.id end
+  E.sel_id = b.id
+end
+
+-- The rows a change applies to: every selected row of the list if b is selected, else b alone
+local function rt_kind_ok(x, kind)
+  return not kind or x.type == kind or (kind == "tag" and x.type ~= "separator")
+end
+local function rt_targets(list, b, kind)
+  local E = RuleEditor
+  local out = {}
+  if not (E.multi and E.multi[b.id]) then
+    if rt_kind_ok(b, kind) then out[1] = b end
+    return out
+  end
+  for _, x in ipairs(list) do
+    if E.multi[x.id] and rt_kind_ok(x, kind) then out[#out + 1] = x end
+  end
+  return out
+end
+
+-- Every tag of the bar and its separators, in the bar order
+function tt_all_rows()
+  local f_btns = GUI.elements.buttons.folder_type or {}
+  local s_btns = GUI.elements.buttons.selection_type or {}
+  local list = {}
+  if main_menu.button_ordering == 3 then
+    sync_manual_order()
+    local by_id = {}
+    for _, b in ipairs(f_btns) do by_id[b.id] = b end
+    for _, b in ipairs(s_btns) do by_id[b.id] = b end
+    for _, id in ipairs(GUI.manual_order or {}) do
+      local b = by_id[id]
+      if b and not b.removed then list[#list + 1] = b end
+    end
+    return list
+  end
+  local seen = {}
+  for _, b in ipairs(GUI.visual_order or {}) do
+    if not b.removed and not seen[b] then list[#list + 1] = b; seen[b] = true end
+  end
+  for _, src in ipairs({ f_btns, s_btns }) do
+    for _, b in ipairs(src) do
+      if b.type ~= "separator" and not b.removed and not seen[b] then list[#list + 1] = b; seen[b] = true end
+    end
+  end
+  return list
+end
+
+RT_LIST_KINDS = { { "rule", "Rule tags", "r" }, { "selection", "Selection tags", "s" }, { "folder parent", "Folder tags", "f" } }
+local function rt_filter_get()
+  local E = RuleEditor
+  if not E.flt then
+    local v = reaper.GetExtState(RT_EXT, "list_filter")
+    E.flt = { rule = v:sub(1, 1) ~= "0", selection = v:sub(2, 2) ~= "0", ["folder parent"] = v:sub(3, 3) ~= "0" }
+  end
+  return E.flt
+end
+local function rt_filter_save()
+  local f = rt_filter_get()
+  reaper.SetExtState(RT_EXT, "list_filter", (f.rule and "1" or "0") .. (f.selection and "1" or "0")
+                     .. (f["folder parent"] and "1" or "0"), true)
+end
+local function rt_filter_show(kind)
+  local f = rt_filter_get()
+  if f[kind] == false then f[kind] = true; rt_filter_save() end
+end
+
+-- Names of a tag's tracks (at most maxn)
+local function tt_track_names(b, maxn)
+  local names = {}
+  for i, tr in ipairs(b.tracks or {}) do
+    if i > maxn then names[#names + 1] = "..."; break end
+    if reaper.ValidatePtr(tr, "MediaTrack*") then
+      local _, nm = reaper.GetTrackName(tr)
+      names[#names + 1] = nm
+    end
+  end
+  return table.concat(names, ", ")
+end
+
+function tt_move_ids(moved, target)
+  if main_menu.button_ordering ~= 3 or #moved == 0 then return false end
+  sync_manual_order()
+  local order = GUI.manual_order
+  local is_moved = {}
+  for _, b in ipairs(moved) do is_moved[b.id] = true end
+  if is_moved[target.id] then return false end
+  local ti, fi
+  for i, id in ipairs(order) do
+    if id == target.id then ti = i end
+    if id == moved[1].id then fi = i end
+  end
+  if not ti or not fi then return false end
+  local rest = {}
+  for _, id in ipairs(order) do
+    if not is_moved[id] then rest[#rest + 1] = id end
+  end
+  local pos
+  for i, id in ipairs(rest) do
+    if id == target.id then pos = (ti > fi) and i + 1 or i; break end
+  end
+  if not pos then return false end
+  local new = {}
+  for i = 1, pos - 1 do new[#new + 1] = rest[i] end
+  for _, b in ipairs(moved) do new[#new + 1] = b.id end
+  for i = pos, #rest do new[#new + 1] = rest[i] end
+  GUI.manual_order = new
+  return true
+end
+
+-- Kind icon (the shapes of the bar), drawn in a table cell
+local function rt_draw_type_icon(dl, kind, x, cy, sz, col)
+  local shapes = TAG_TYPE_ICONS[kind]
+  if not shapes then return end
+  local u = sz / 10
+  for _, sh in ipairs(shapes) do
+    if sh[1] == "rect" then
+      ImGui.DrawList_AddRectFilled(dl, x + sh[2] * u, cy + sh[3] * u, x + sh[4] * u, cy + sh[5] * u, col)
+    elseif sh[1] == "tri" then
+      ImGui.DrawList_AddTriangleFilled(dl, x + sh[2] * u, cy + sh[3] * u, x + sh[4] * u, cy + sh[5] * u,
+                                       x + sh[6] * u, cy + sh[7] * u, col)
+    else
+      ImGui.DrawList_AddQuadFilled(dl, x + sh[2] * u, cy + sh[3] * u, x + sh[4] * u, cy + sh[5] * u,
+                                   x + sh[6] * u, cy + sh[7] * u, x + sh[8] * u, cy + sh[9] * u, col)
     end
   end
 end
 
------------------------------------------------------------- undo
-local function rt_snapshot_state()
-  local s = {}
-  for _, b in ipairs(rt_rules()) do
-    s[#s + 1] = { id = b.id, lbl = b.lbl, rule = RuleTags.sanitize(b.rule),
-                  visible = b.visible ~= false, pos = b.rule_pos }
+-- First column: grip (drag = move) and place in the bar
+local function rt_grip_zone(ctx, id, w, b, can_move, why)
+  ImGui.PushStyleColor(ctx, ImGui.Col_Header, 0x00000000)
+  ImGui.PushStyleColor(ctx, ImGui.Col_HeaderHovered, 0x00000000)
+  ImGui.PushStyleColor(ctx, ImGui.Col_HeaderActive, 0x00000000)
+  local clicked = ImGui.Selectable(ctx, id, false, ImGui.SelectableFlags_None, w, ImGui.GetFrameHeight(ctx))
+  ImGui.PopStyleColor(ctx, 3)
+  local hovered = ImGui.IsItemHovered(ctx)
+  if ImGui.IsItemHovered(ctx, ImGui.HoveredFlags_ForTooltip)
+     and not ImGui.IsMouseDragging(ctx, ImGui.MouseButton_Left) then
+    ImGui.SetTooltip(ctx, can_move and "Drag: move  \u{00B7}  Click: select (Ctrl / Shift: several)  \u{00B7}  Right-click: menu"
+                                    or (why or ""))
   end
-  return s
+  local drop
+  if can_move then
+    if ImGui.BeginDragDropSource(ctx) then
+      ImGui.SetDragDropPayload(ctx, "TT_ROWS", b.id)
+      ImGui.Text(ctx, b.type == "separator" and ("separator " .. (b.lbl or "")) or (b.lbl or ""))
+      ImGui.EndDragDropSource(ctx)
+    end
+    if ImGui.BeginDragDropTarget(ctx) then
+      local rv, payload = ImGui.AcceptDragDropPayload(ctx, "TT_ROWS")
+      if rv and payload and payload ~= b.id then drop = payload end
+      ImGui.EndDragDropTarget(ctx)
+    end
+  end
+  if hovered then RuleEditor.grip_hot = b.id end
+  return clicked, drop, hovered
 end
 
--- One undo step per edit; a burst of typing in the same field is one step.
-local function rt_push_undo(coalesce_key)
+local RT_GRIP_MARGIN = 6
+local function rt_grip_zone2(ctx, cx, cy, box_x, b, can_move, why)
+  local w = box_x and (box_x - cx - RT_GRIP_MARGIN) or 0
+  if box_x and w < 4 then return end
+  ImGui.SetCursorScreenPos(ctx, cx, cy)
+  return rt_grip_zone(ctx, "##grip2", w, b, can_move, why)
+end
+
+local function rt_row_handle(ctx, row, b, num, can_move, why, numw)
+  local fh = ImGui.GetFrameHeight(ctx)
+  local x, y = ImGui.GetCursorScreenPos(ctx)
+  local clicked, drop, hovered = rt_grip_zone(ctx, "##grip", 0, b, can_move, why)
+  hovered = hovered or RuleEditor.grip_hot_prev == b.id
+  local dl = ImGui.GetWindowDrawList(ctx)
+  local fg = ImGui.GetStyleColor(ctx, ImGui.Col_Text)
+  local gcol = (fg & ~0xFF) | (can_move and (hovered and 0xFF or 0xB0) or 0x50)
+  local d = math.max(2, floor(fh * 0.11 + 0.5))
+  local gx, gy = floor(x + 2), floor(y + fh * 0.5 - d * 2.5 + 0.5)
+  for i = 0, 2 do
+    for j = 0, 1 do
+      ImGui.DrawList_AddRectFilled(dl, gx + j * d * 2, gy + i * d * 2, gx + j * d * 2 + d, gy + i * d * 2 + d, gcol)
+    end
+  end
+  local th = ImGui.GetTextLineHeight(ctx)
+  local nx = gx + d * 3 + 5
+  if num then
+    local s = tostring(num)
+    local sw = ImGui.CalcTextSize(ctx, s)
+    ImGui.DrawList_AddText(dl, nx + (numw or sw) - sw, y + (fh - th) * 0.5, fg, s)
+  end
+  return clicked, drop
+end
+
+------------------------------------------------------------ undo
+-- ONE undo history for the window and the bar (tt_undo_push / tt_undo / tt_redo)
+local function rt_push_undo(coalesce_key, label)
   local E = RuleEditor
   if coalesce_key and E.coalesce == coalesce_key then return end
   E.coalesce = coalesce_key
-  E.undo[#E.undo + 1] = rt_snapshot_state()
-  if #E.undo > 100 then table.remove(E.undo, 1) end
+  tt_undo_push(label or "edit tags")
 end
 
--- Apply the changes to Track Tags (buttons, layout, track visibility) and
--- schedule a save.
+-- Apply the changes to Track Tags (buttons, layout, track visibility) and schedule a save
 local function rt_after_change(visibility_changed)
   local need_vis = visibility_changed or false
   remove_obsolete_buttons()
@@ -4868,50 +4685,24 @@ local function rt_after_change(visibility_changed)
       need_vis = true
     end
     if b.toggle_state then need_vis = true end
-    RuleTags.refresh(b)
+    if b.rt_key ~= RuleTags.key(b.rule) or (b.stale and b.visible ~= false) then RuleTags.refresh(b) end
     b:update_lbl_size()
     b:update_w_by_lbl_w()
   end
-  if main_menu.button_ordering == 3 then rt_sync_manual_slots() end
+  if main_menu.button_ordering == 3 then rt_sync_rule_pos() end
   update_all_buttons_w()
   sort_buttons()
   update_button_positions()
   update_buttons_color()
   if need_vis then update_visibility() end
   RuleEditor.dirty_at = reaper.time_precise()
-  RuleEditor.edit_gen = (RuleEditor.edit_gen or 0) + 1 -- custom.36: window cache
-end
-
-local function rt_undo()
-  local E = RuleEditor
-  local s = table.remove(E.undo)
-  if not s then return end
-  local by_id, keep = {}, {}
-  for _, b in ipairs(rt_rules()) do by_id[b.id] = b end
-  for _, e in ipairs(s) do
-    local b = by_id[e.id]
-    if not b then -- it was deleted: bring it back with the same id
-      b = Buttons:create_new("rule")
-      b.id = e.id
-      b.toggle_state = false
-    end
-    b.lbl, b.rule, b.visible, b.rule_pos = e.lbl, RuleTags.sanitize(e.rule), e.visible, e.pos
-    keep[e.id] = true
-  end
-  for id, b in pairs(by_id) do
-    if not keep[id] then
-      b.removed = true
-      b.toggle_state = false
-    end
-  end
-  E.coalesce = nil
-  rt_after_change(true)
+  RuleEditor.edit_gen = (RuleEditor.edit_gen or 0) + 1
 end
 
 ------------------------------------------------------------ row operations
 local function rt_new_rule_button(lbl, rule, pos)
   local b = Buttons:create_new("rule")
-  b.lbl = tt_unique_name(lbl, b) -- custom.150
+  b.lbl = tt_unique_name(lbl, b)
   b.rule = RuleTags.sanitize(rule)
   b.visible = true
   b.toggle_state = false
@@ -4919,39 +4710,187 @@ local function rt_new_rule_button(lbl, rule, pos)
   return b
 end
 
+local function tt_place_after(new_id, after_id)
+  if main_menu.button_ordering ~= 3 or not after_id then return end
+  sync_manual_order()
+  local order = GUI.manual_order
+  for i = #order, 1, -1 do
+    if order[i] == new_id then table.remove(order, i) end
+  end
+  for i, id in ipairs(order) do
+    if id == after_id then table.insert(order, i + 1, new_id); return end
+  end
+  order[#order + 1] = new_id
+end
+
+-- Where new items go: under the last selected row shown in the list
+local function rt_insert_point()
+  local E = RuleEditor
+  local last
+  for _, b in ipairs(E.last_rows or {}) do
+    if E.multi and E.multi[b.id] then last = b.id end
+  end
+  return last
+end
+
+local function rt_select_new(made, first)
+  local E = RuleEditor
+  E.multi = made
+  if first then E.sel_id, E.sel_anchor, E.scroll_to = first, first, first end
+end
+
 local function rt_add_rule()
-  rt_push_undo()
+  local after = rt_insert_point()
+  rt_push_undo(nil, "create rule tag")
+  rt_filter_show("rule")
   local rules = rt_rules()
   local b = rt_new_rule_button("Tag " .. tostring(#rules + 1), RuleTags.new_rule(), #rules + 1)
-  RuleEditor.sel_id = b.id
-  RuleEditor.scroll_to = b.id
+  tt_place_after(b.id, after)
+  rt_select_new({ [b.id] = true }, b.id)
   rt_after_change(false)
 end
 
+local function rt_add_separator()
+  if main_menu.button_ordering ~= 3 then return end
+  local after = rt_insert_point()
+  rt_push_undo(nil, "insert separator")
+  local sep = Buttons:create_new("separator")
+  sep.lbl = ""
+  sep.toggle_state = false
+  sep:update_lbl_size()
+  sep:update_w_by_lbl_w()
+  tt_place_after(sep.id, after)
+  rt_select_new({ [sep.id] = true }, sep.id)
+  update_button_positions()
+  store_btns()
+end
+
+local function rt_add_from_selection()
+  local after = rt_insert_point()
+  local b = create_button_from_selection()
+  if not b then return end
+  rt_filter_show("selection")
+  tt_place_after(b.id, after)
+  rt_select_new({ [b.id] = true }, b.id)
+  update_button_positions()
+  store_btns()
+end
+
+local function rt_add_folder_tags()
+  local nmiss = count_missing_folder_tags()
+  if nmiss == 0 then
+    reaper.ShowMessageBox("Every folder track already has its tag: nothing to create.", "Lolol Track Tags", 0)
+  elseif reaper.ShowMessageBox(("Warning: %d tag%s will be created (one per folder track without a tag).\n\nContinue?")
+           :format(nmiss, nmiss > 1 and "s" or ""), "Lolol Track Tags", 1) == 1 then
+    tt_undo_push(("create %d folder tag%s"):format(nmiss, nmiss > 1 and "s" or ""))
+    rt_filter_show("folder parent")
+    create_buttons_from_folder_parents(false)
+  end
+end
+
+-- Remove rows (tags and separators)
+local function rt_remove(list)
+  if #list == 0 then return end
+  if #list > 1 and reaper.ShowMessageBox(("Warning: %d items will be removed.\n\nContinue?"):format(#list),
+                                         "Lolol Track Tags", 1) ~= 1 then
+    return
+  end
+  local one = list[1]
+  tt_undo_push(#list > 1 and ("remove %d items"):format(#list)
+               or (one.type == "separator" and "remove separator" or ("remove tag " .. (one.lbl or ""))))
+  local s_btns = GUI.elements.buttons.selection_type
+  for _, t in ipairs(list) do
+    if t.type == "separator" then
+      for i = #s_btns, 1, -1 do
+        if s_btns[i] == t then table.remove(s_btns, i) end
+      end
+    else
+      t.removed, t.toggle_state = true, false
+      t.tracks, t.track_guids = {}, {}
+    end
+    rule_editor_forget(t)
+  end
+  rt_after_change(true)
+  store_btns()
+end
+
+-- Operations chosen in the table (after it is drawn)
 local function rt_apply_pending(p)
   if not p then return end
-  local rules = rt_rules()
-  rt_push_undo()
+  local E = RuleEditor
   if p.op == "move" then
-    local b = table.remove(rules, p.from)
-    table.insert(rules, p.to, b)
-    rt_renumber(rules)
-    rt_after_change(false)
+    local rows = E.last_rows or {}
+    local dragged
+    for _, b in ipairs(rows) do
+      if b.id == p.id then dragged = b end
+    end
+    if not dragged then return end
+    local moved = rt_targets(rows, dragged)
+    for _, b in ipairs(moved) do
+      if b == p.target then return end
+    end
+    tt_undo_push(#moved > 1 and "move rows" or "move tag")
+    if tt_move_ids(moved, p.target) then
+      rt_after_change(false)
+      store_btns()
+    end
   elseif p.op == "dup" then
-    local src = rules[p.i]
-    local b = rt_new_rule_button(src.lbl .. " copy", src.rule, 0)
-    b.visible = src.visible ~= false
-    table.insert(rules, p.i + 1, b)
-    rt_renumber(rules)
-    RuleEditor.sel_id = b.id
+    rt_push_undo(nil, "duplicate tags")
+    local made, first = {}, nil
+    for _, src in ipairs(p.list) do
+      local b
+      local base = (src.lbl or "Tag"):gsub("%s+%d+$", "")
+      if base == "" then base = src.lbl or "Tag" end
+      if src.type == "rule" then
+        b = rt_new_rule_button(base, src.rule, 0)
+      elseif src.type == "selection" then
+        b = Buttons:create_new("selection")
+        b.lbl = tt_unique_name(base, b)
+        for _, tr in ipairs(src.tracks or {}) do
+          if reaper.ValidatePtr(tr, "MediaTrack*") then
+            b.tracks[#b.tracks + 1] = tr
+            b.track_guids[#b.track_guids + 1] = reaper.GetTrackGUID(tr)
+          end
+        end
+        b.custom_color = src.custom_color
+        b.toggle_state = false
+      end
+      if b then
+        b.visible = src.visible ~= false
+        b:update_lbl_size()
+        b:update_w_by_lbl_w()
+        tt_place_after(b.id, src.id)
+        made[b.id] = true
+        first = first or b.id
+      end
+    end
+    rt_select_new(made, first)
+    rt_after_change(false)
+  elseif p.op == "copysel" then
+    rt_push_undo(nil, "copy as selection tags")
+    rt_filter_show("selection")
+    local made, first = {}, nil
+    for _, r in ipairs(p.list) do
+      local tracks = r.tracks or {}
+      if #tracks > 0 then
+        local nb = Buttons:create_new("selection")
+        nb.lbl = tt_unique_name(r.lbl, nb)
+        for i, tr in ipairs(tracks) do
+          nb.tracks[i] = tr
+          nb.track_guids[i] = reaper.GetTrackGUID(tr)
+        end
+        nb.toggle_state = false
+        nb:update_lbl_size()
+        nb:update_w_by_lbl_w()
+        tt_place_after(nb.id, r.id)
+        made[nb.id] = true
+        first = first or nb.id
+      end
+    end
+    rt_select_new(made, first)
     rt_after_change(false)
   elseif p.op == "del" then
-    local b = rules[p.i]
-    b.removed = true
-    b.toggle_state = false
-    table.remove(rules, p.i)
-    rt_renumber(rules)
-    rt_after_change(true)
+    rt_remove(p.list)
   end
 end
 
@@ -4960,7 +4899,7 @@ local function rt_save_now()
   if not E.dirty_at then return end
   E.dirty_at = nil
   store_btns()
-  if rules_save_global() then -- custom.32: common rules file
+  if rules_save_global() then
     E.toast, E.toast_at = "Saved", reaper.time_precise()
   else
     E.toast, E.toast_at = "Not saved -- see the REAPER console", reaper.time_precise()
@@ -4972,29 +4911,28 @@ local function rt_ensure_ctx()
   local E = RuleEditor
   if E.ctx and ImGui.ValidatePtr(E.ctx, "ImGui_Context*") then return end
   E.ctx = ImGui.CreateContext("Track Tags rules")
-  -- custom.147: the images of the old context died with it; a new context can get the same
-  -- address, so the cache must be emptied here (else: "expected a valid ImGui_Image")
   E.type_imgs, E.type_img_ctx = nil, nil
   E.font = ImGui.CreateFont("sans-serif")
   ImGui.Attach(E.ctx, E.font)
   theme.init(ImGui, E.ctx)
-  E.geom_applied, E.geom_frames = false, 0 -- custom.153: kept position and size, at the first frame
+  E.geom_applied, E.geom_frames = false, 0
 end
 
 function rule_editor_close()
   local E = RuleEditor
   rt_save_now()
   E.open = false
-  E.help_open = false -- custom.153
-  E.ctx, E.font = nil, nil -- an unused ReaImGui context is freed automatically
+  E.help_open = false
+  E.ctx, E.font = nil, nil
 end
 
--- Called when a tag is removed from the Track Tags window.
+-- Called when a tag is removed from the Track Tags window
 function rule_editor_forget(btn)
   if RuleEditor.sel_id == btn.id then RuleEditor.sel_id = nil end
+  if RuleEditor.multi then RuleEditor.multi[btn.id] = nil end
 end
 
--- btn = nil: just open (adds a first rule when there is none); btn = rule tag: show its row.
+-- btn = nil: just open (adds a first rule when there is none)
 function rule_editor_open(btn)
   if not rt_load_imgui() then
     reaper.ShowMessageBox("The tags window needs the ReaImGui extension, version 0.10 or newer.\n\n"
@@ -5005,48 +4943,49 @@ function rule_editor_open(btn)
   local E = RuleEditor
   rt_ensure_ctx()
   E.open = true
-  E.geom_applied, E.geom_frames = false, 0 -- custom.153
-  E.settings_grown = false -- custom.125
-  E.just_opened = true -- Linux: don't send the focus back to the arrange view now
+  E.geom_applied, E.geom_frames = false, 0
+  E.settings_grown = false
+  E.just_opened = true
   GUI.pending_focus_arrange = false
   E.proj = reaper.EnumProjects(-1, "")
   if btn then
     E.sel_id, E.scroll_to = btn.id, btn.id
-    E.tab_request = "rules" -- custom.111
+    E.multi, E.sel_anchor = { [btn.id] = true }, btn.id
+    rt_filter_show(btn.type)
+    E.tab_request = "tags"
   end
 end
 
--- custom.111: open the tags window on a given tab ("rules" or "settings")
+-- Open the tags window on a given tab ("rules" or "settings")
 function rule_editor_open_tab(tab)
   rule_editor_open(nil)
   if RuleEditor.open then RuleEditor.tab_request = tab end
 end
 
--- custom.123: gear button: open the tags window on the last tab used, or close it
+-- Gear button: open the tags window on the last tab used, or close it
 function rule_editor_toggle_last_tab()
   local E = RuleEditor
   if E.open then E.close_requested = true; return end
   local last = reaper.GetExtState(RT_EXT, "last_tab")
-  if last ~= "rules" and last ~= "selection" and last ~= "folder" and last ~= "settings" and last ~= "syntax"
-     and last ~= "overview" then
-    last = "rules"
+  if last ~= "tags" and last ~= "settings" and last ~= "syntax" and last ~= "overview" then
+    last = "tags"
   end
   rule_editor_open_tab(last)
 end
 
 local function rt_remember_tab(key)
-  if key ~= "settings" then RuleEditor.settings_grown = false end -- custom.125: grow again next visit
+  if key ~= "settings" then RuleEditor.settings_grown = false end
   if RuleEditor.last_tab ~= key then
     RuleEditor.last_tab = key
     reaper.SetExtState(RT_EXT, "last_tab", key, true)
   end
 end
 
--- custom.51: main menu > Create new tag(s) from > Rules...: opens the window on a new rule
+-- Main menu > New tag > Rule tag...: opens the window on a new rule
 function rule_editor_new_rule()
-  rule_editor_open_tab("rules")
-  if not RuleEditor.open then return end -- ReaImGui missing
-  if not rules_is_locked() then rt_add_rule() end -- custom.111: the window no longer adds one by itself
+  rule_editor_open_tab("tags")
+  if not RuleEditor.open then return end
+  rt_add_rule()
 end
 
 ------------------------------------------------------------ table cells
@@ -5054,14 +4993,27 @@ local RT_MODE_HELP = "contains  -- plain text, nothing is interpreted\n" ..
                      "glob      -- * ? [abc], matches the WHOLE name\n" ..
                      "regex     -- full regular expression"
 
-local function rt_mode_combo(ctx, b)
+-- list = the rows of the table
+local function rt_set_rule_field(list, b, key, v)
+  local ts = rt_targets(list, b, "rule")
+  local any = false
+  for _, t in ipairs(ts) do
+    if t.rule[key] ~= v then any = true end
+  end
+  if not any then return end
+  rt_push_undo()
+  for _, t in ipairs(ts) do t.rule[key] = v end
+  rt_after_change(false)
+end
+
+local function rt_mode_combo(ctx, b, list)
   local r = b.rule
   local cur = RuleTags.MODE_LABELS[rt_index_of(RuleTags.MODE_KEYS, r.mode)]
   ImGui.SetNextItemWidth(ctx, -1)
   if ImGui.BeginCombo(ctx, "##mode", cur) then
     for i, m in ipairs(RuleTags.MODE_KEYS) do
-      if ImGui.Selectable(ctx, RuleTags.MODE_LABELS[i], m == r.mode) and m ~= r.mode then
-        rt_push_undo(); r.mode = m; rt_after_change(false)
+      if ImGui.Selectable(ctx, RuleTags.MODE_LABELS[i], m == r.mode) then
+        rt_set_rule_field(list, b, "mode", m)
       end
     end
     ImGui.EndCombo(ctx)
@@ -5069,19 +5021,19 @@ local function rt_mode_combo(ctx, b)
   if ImGui.IsItemHovered(ctx) then ImGui.SetTooltip(ctx, RT_MODE_HELP) end
 end
 
-local function rt_filter_combo(ctx, b)
+local function rt_filter_combo(ctx, b, list)
   local r = b.rule
   local fi = rt_index_of(RuleTags.FILTERS, r.filter)
   local preview = r.filter ~= "" and RuleTags.FILTER_LABELS[fi] or "--"
   ImGui.SetNextItemWidth(ctx, -1)
   if ImGui.BeginCombo(ctx, "##only", preview) then
-    if ImGui.Selectable(ctx, "-- no filter --", r.filter == "") and r.filter ~= "" then
-      rt_push_undo(); r.filter = ""; rt_after_change(false)
+    if ImGui.Selectable(ctx, "-- no filter --", r.filter == "") then
+      rt_set_rule_field(list, b, "filter", "")
     end
     for i = 2, #RuleTags.FILTERS do
       local k = RuleTags.FILTERS[i]
-      if ImGui.Selectable(ctx, RuleTags.FILTER_LABELS[i], r.filter == k) and r.filter ~= k then
-        rt_push_undo(); r.filter = k; rt_after_change(false)
+      if ImGui.Selectable(ctx, RuleTags.FILTER_LABELS[i], r.filter == k) then
+        rt_set_rule_field(list, b, "filter", k)
       end
     end
     ImGui.EndCombo(ctx)
@@ -5092,16 +5044,16 @@ local function rt_filter_combo(ctx, b)
   end
 end
 
-local function rt_children_combo(ctx, b)
+local function rt_children_combo(ctx, b, list)
   local r = b.rule
   ImGui.SetNextItemWidth(ctx, -1)
   if ImGui.BeginCombo(ctx, "##children", r.children and "include" or "--") then
-    if ImGui.Selectable(ctx, "--", not r.children) and r.children then
-      rt_push_undo(); r.children = false; rt_after_change(false)
+    if ImGui.Selectable(ctx, "--", not r.children) then
+      rt_set_rule_field(list, b, "children", false)
     end
     ImGui.SetItemTooltip(ctx, "Only the tracks that the rule matches")
-    if ImGui.Selectable(ctx, "include", r.children) and not r.children then
-      rt_push_undo(); r.children = true; rt_after_change(false)
+    if ImGui.Selectable(ctx, "include", r.children) then
+      rt_set_rule_field(list, b, "children", true)
     end
     ImGui.SetItemTooltip(ctx, "A matched folder track brings all the tracks inside it")
     ImGui.EndCombo(ctx)
@@ -5113,10 +5065,8 @@ local function rt_children_combo(ctx, b)
 end
 
 ------------------------------------------------------------ rule table
------------------------------------------------------------- custom.122: header row with a "show / hide all" box
--- Same as theme.headers_row, but column vis_col gets a checkbox before its title.
--- state: true = all visible, false = none, "mixed" (a dash in the box). Returns true/false when clicked, nil otherwise.
-local function rt_headers_row_vis(ctx, ncolumns, centred, vis_col, state)
+------------------------------------------------------------ header row with a "show / hide all" box
+local function rt_headers_row_vis(ctx, ncolumns, centred, vis_col, state, tips)
   local clicked
   if theme.HEADER_FOLLOWS_TAB then ImGui.PushStyleColor(ctx, ImGui.Col_TableHeaderBg, theme.tab_selected_color()) end
   ImGui.TableNextRow(ctx, ImGui.TableRowFlags_Headers)
@@ -5124,17 +5074,15 @@ local function rt_headers_row_vis(ctx, ncolumns, centred, vis_col, state)
     if ImGui.TableSetColumnIndex(ctx, c) then
       local name = ImGui.TableGetColumnName(ctx, c) or ""
       if c == vis_col then
-        -- custom.154: small tick box, like the rows, so the header row is no higher than its text
         local ghost = theme.GHOST_CHECK_ALPHA
-        if state == "mixed" then theme.GHOST_CHECK_ALPHA = 0 end -- only the dash below
+        if state == "mixed" then theme.GHOST_CHECK_ALPHA = 0 end
         local rv = theme.checkbox("##visall", state == true)
         theme.GHOST_CHECK_ALPHA = ghost
         if rv then clicked = (state ~= true) end
         if state == "mixed" then
-          -- custom.123: "some shown" dash drawn by hand (ReaImGui has no mixed-state checkbox)
           local x1, y1 = ImGui.GetItemRectMin(ctx)
           local _, y2 = ImGui.GetItemRectMax(ctx)
-          local bs = y2 - y1 -- the box is square, as high as the item
+          local bs = y2 - y1
           local dl = ImGui.GetWindowDrawList(ctx)
           local th = math.max(2, math.floor(bs * 0.14 + 0.5))
           local cy = math.floor(y1 + bs * 0.5 - th * 0.5)
@@ -5150,6 +5098,7 @@ local function rt_headers_row_vis(ctx, ncolumns, centred, vis_col, state)
         if centred[c] and name ~= "" then theme.center_text(name) end
         ImGui.TableHeader(ctx, name)
       end
+      if tips and tips[c] and ImGui.IsItemHovered(ctx) then ImGui.SetTooltip(ctx, tips[c]) end
     end
   end
   if theme.HEADER_FOLLOWS_TAB then ImGui.PopStyleColor(ctx) end
@@ -5158,249 +5107,522 @@ end
 
 local function rt_vis_state(list)
   local on, off = 0, 0
-  for _, b in ipairs(list) do if b.visible ~= false then on = on + 1 else off = off + 1 end end
+  for _, b in ipairs(list) do
+    if b.type ~= "separator" then
+      if b.visible ~= false then on = on + 1 else off = off + 1 end
+    end
+  end
   if off == 0 then return true elseif on == 0 then return false else return "mixed" end
 end
 
-local function rt_draw_table(ctx, FS, height, rules, results)
+function rt_name_button_begin(ctx, row, b, isz)
+  local x, y = ImGui.GetCursorScreenPos(ctx)
+  local w = ImGui.GetContentRegionAvail(ctx)
+  local h = ImGui.GetFrameHeight(ctx)
+  local col = row.rgba or ((TT_DEFAULT_RGB << 8) | 0xFF)
+  local p = properties.buttons
+  local et = math.max(1, math.min(3, floor(tonumber(p.edge_thickness) or 2)))
+  local rad = math.min(h * 0.5, (tonumber(p.edge_radius) or 30) / 100 * 0.5 * h)
+  local bg = (floor(GUI.bg_col_r * 255 + 0.5) << 24) | (floor(GUI.bg_col_g * 255 + 0.5) << 16)
+             | (floor(GUI.bg_col_b * 255 + 0.5) << 8) | 0xFF
+  local dl = ImGui.GetWindowDrawList(ctx)
+  local bw = floor(h * 0.64 + 0.5) + 6
+  ImGui.DrawList_AddRectFilled(dl, x, y, x + w, y + h, bg, rad)
+  ImGui.DrawList_AddRectFilled(dl, x, y, x + bw, y + h, col, rad, ImGui.DrawFlags_RoundCornersLeft)
+  ImGui.DrawList_AddRect(dl, x + et * 0.5, y + et * 0.5, x + w - et * 0.5, y + h - et * 0.5, col, rad, 0, et)
+  rt_draw_type_icon(dl, b.type, x + floor((bw - isz) * 0.5), y + h * 0.5, isz, row.icon_col or 0xF5F5F5FF)
+  ImGui.SetCursorScreenPos(ctx, x + bw + 3, y)
+  ImGui.SetNextItemWidth(ctx, math.max(10, w - bw - 3 - et - 2))
+  ImGui.PushStyleColor(ctx, ImGui.Col_FrameBg, 0x00000000)
+  ImGui.PushStyleColor(ctx, ImGui.Col_FrameBgHovered, 0xFFFFFF14)
+  ImGui.PushStyleColor(ctx, ImGui.Col_FrameBgActive, 0x00000040)
+end
+function rt_name_button_end(ctx)
+  ImGui.PopStyleColor(ctx, 3)
+end
+
+-- A dim dash in a column that does not concern this kind of tag
+local function rt_dash(ctx)
+  theme.center_text("-")
+  ImGui.TextColored(ctx, rt_rgba(RT_COL_DIM, 0x90), "-")
+end
+
+-- Row menu (right-click or ...): what each action does depends on the kinds selected
+local function rt_row_menu(ctx, rows, b, results)
+  local ts = rt_targets(rows, b)
+  local tags, rules, dups = {}, {}, {}
+  for _, t in ipairs(ts) do
+    if t.type ~= "separator" then tags[#tags + 1] = t end
+    if t.type == "rule" then rules[#rules + 1] = t end
+    if t.type == "rule" or t.type == "selection" then dups[#dups + 1] = t end
+  end
+  local sels = rt_targets(rows, b, "selection")
+  local all = {}
+  for _, t in ipairs(tags) do
+    local trs = (t.type == "rule" and results[t] and results[t].tracks) or t.tracks or {}
+    for _, tr in ipairs(trs) do all[#all + 1] = tr end
+  end
+  local p
+  if ImGui.MenuItem(ctx, #tags > 1 and ("Select their tracks (%d tags)"):format(#tags) or "Select its tracks",
+                    nil, false, #all > 0) then
+    tag_select_tracks({ tracks = all })
+  end
+  ImGui.Separator(ctx)
+  if ImGui.MenuItem(ctx, #dups > 1 and ("Duplicate %d tags"):format(#dups) or "Duplicate", nil, false, #dups > 0) then
+    p = { op = "dup", list = dups }
+  end
+  if ImGui.MenuItem(ctx, #rules > 1 and ("Copy %d rule tags as selection tags"):format(#rules)
+                    or "Copy as selection tag", nil, false, #rules > 0) then
+    p = { op = "copysel", list = rules }
+  end
+  if ImGui.MenuItem(ctx, "Update from the selected tracks", nil, false,
+                    #ts == 1 and #sels == 1 and reaper.CountSelectedTracks(0) > 0) then
+    tag_update_from_selection(sels[1])
+  end
+  ImGui.Separator(ctx)
+  if ImGui.MenuItem(ctx, #ts > 1 and ("Remove %d items"):format(#ts) or "Remove") then
+    p = { op = "del", list = ts }
+  end
+  return p
+end
+
+-- The table of every tag (and separator) of the bar
+local function rt_draw_tags_table(ctx, FS, height, rows, nums, results, can_move, why)
   local E = RuleEditor
   local pending = nil
   local flags = theme.table_border_flags()
               | ImGui.TableFlags_RowBg | ImGui.TableFlags_ScrollY
               | ImGui.TableFlags_SizingStretchProp
-  if not ImGui.BeginTable(ctx, "rules_track", 13, flags, 0, height) then return end
-  rt_push_rows(ctx, FS) -- custom.153
+              | ImGui.TableFlags_Resizable
+  if not ImGui.BeginTable(ctx, "tags_all", 13, flags, 0, height) then return end
+  rt_push_rows(ctx, FS)
 
-  local FIX, STRETCH = ImGui.TableColumnFlags_WidthFixed, ImGui.TableColumnFlags_WidthStretch
+  local NR = ImGui.TableColumnFlags_NoResize
+  local FIX, STRETCH = ImGui.TableColumnFlags_WidthFixed | NR, ImGui.TableColumnFlags_WidthStretch | NR
+  local NAME_W0 = FS * 12
   local ICON = theme.icon_size()
   local cpx = ImGui.GetStyleVar(ctx, ImGui.StyleVar_CellPadding)
   local MENU_W = ICON + 2 * cpx + 4
-  ImGui.TableSetupColumn(ctx, "##drag",   FIX, FS * 1.4)
-  ImGui.TableSetupColumn(ctx, "Visible",  FIX, FS * 5.2)
-  ImGui.TableSetupColumn(ctx, "Name",     STRETCH, 1.0)
-  ImGui.TableSetupColumn(ctx, "Match",    FIX, FS * 6 + 6)
-  ImGui.TableSetupColumn(ctx, "Not",      FIX, FS * 2.4)           -- custom.35
-  ImGui.TableSetupColumn(ctx, "Pattern",  STRETCH, 2.0)
-  ImGui.TableSetupColumn(ctx, "Aa",       FIX, FS * 2.2)
-  ImGui.TableSetupColumn(ctx, "Filter",   FIX, FS * 10.5 + 4)
-  ImGui.TableSetupColumn(ctx, "Colour",   FIX, FS * 5.5)            -- custom.35
-  ImGui.TableSetupColumn(ctx, "Children", FIX, FS * 5)
-  ImGui.TableSetupColumn(ctx, "Fl",       FIX, FS * 2.2)
-  ImGui.TableSetupColumn(ctx, "Hits",     FIX, FS * 4)
-  ImGui.TableSetupColumn(ctx, "##menu",   FIX, MENU_W)
+  local fh, th = ImGui.GetFrameHeight(ctx), ImGui.GetTextLineHeight(ctx)
+  local maxn = 9
+  for _, n in pairs(nums) do if n > maxn then maxn = n end end
+  local numw = ImGui.CalcTextSize(ctx, tostring(maxn))
+  local d = math.max(2, floor(fh * 0.11 + 0.5))
+  local col0 = 2 + d * 3 + 5 + numw + 6
+  local isz = max(6, floor(th * 0.8 + 0.5))
+  local COL_W = ICON * 2 + theme.SWATCH_GAP + 2
+  ImGui.TableSetupColumn(ctx, "#",                FIX, col0)
+  ImGui.TableSetupColumn(ctx, "Visible",          FIX, FS * 5.2)
+  ImGui.TableSetupColumn(ctx, "Name",             ImGui.TableColumnFlags_WidthFixed, NAME_W0)
+  ImGui.TableSetupColumn(ctx, "Match",            FIX, FS * 6 + 6)
+  ImGui.TableSetupColumn(ctx, "Not",              FIX, FS * 2.4)
+  ImGui.TableSetupColumn(ctx, "Pattern / Tracks", STRETCH, 1.0)
+  ImGui.TableSetupColumn(ctx, "Aa",               FIX, FS * 2.2)
+  ImGui.TableSetupColumn(ctx, "Filter",           FIX, FS * 10.5 + 4)
+  ImGui.TableSetupColumn(ctx, "Colour",           FIX, math.max(FS * 4, COL_W))
+  ImGui.TableSetupColumn(ctx, "Children",         FIX, FS * 5)
+  ImGui.TableSetupColumn(ctx, "Fl",               FIX, FS * 2.2)
+  ImGui.TableSetupColumn(ctx, "Hits",             FIX, FS * 3.5)
+  ImGui.TableSetupColumn(ctx, "##menu",           FIX, MENU_W)
   ImGui.TableSetupScrollFreeze(ctx, 0, 1)
-  -- custom.153: the window can't be made so narrow that the fixed columns (and the menu
-  -- button of the last one) are cut: fixed widths + room for the two stretched columns
   do
     local padx = ImGui.GetStyleVar(ctx, ImGui.StyleVar_WindowPadding)
-    local fixed = FS * (1.4 + 5.2 + 6 + 2.4 + 2.2 + 10.5 + 5.5 + 5 + 2.2 + 4) + 10 + MENU_W
-    rt_need(fixed + FS * 10 + 13 * 2 * cpx + 2 * padx
+    local fixed = col0 + FS * (5.2 + 6 + 2.4 + 2.2 + 10.5 + 5 + 2.2 + 3.5) + math.max(FS * 4, COL_W) + 6 + MENU_W
+    fixed = fixed + (E.name_col_w or NAME_W0)
+    rt_need(fixed + FS * 6 + 13 * 2 * cpx + 2 * padx
             + ImGui.GetStyleVar(ctx, ImGui.StyleVar_ScrollbarSize), nil)
   end
-  local allv = rt_headers_row_vis(ctx, 13, { [4] = true, [6] = true, [10] = true, [11] = true }, 1, rt_vis_state(rules))
-  if allv ~= nil and #rules > 0 then -- custom.122: show / hide every rule tag
-    rt_push_undo()
-    for _, b in ipairs(rules) do b.visible = allv end
-    rt_after_change(true)
+  local allv = rt_headers_row_vis(ctx, 13, { [4] = true, [6] = true, [10] = true, [11] = true }, 1, rt_vis_state(rows),
+                                  { [5] = "Pattern: rule tags\nTracks: selection and folder tags" })
+  if allv ~= nil then
+    local tags = {}
+    for _, b in ipairs(rows) do
+      if b.type ~= "separator" then tags[#tags + 1] = b end
+    end
+    if #tags > 0 then
+      rt_push_undo(nil, allv and "show all tags" or "hide all tags")
+      for _, b in ipairs(tags) do
+        b.visible = allv
+        if not allv then b.toggle_state, b.excluded, b.required = false, false, false end
+      end
+      rt_after_change(true)
+    end
   end
+  local _, body_top = ImGui.GetCursorScreenPos(ctx)
 
-  for i, b in ipairs(rules) do
-    local r = b.rule
-    local res = results[b]
+  if not (E.clipper and ImGui.ValidatePtr(E.clipper, "ImGui_ListClipper*")) then
+    E.clipper = ImGui.CreateListClipper(ctx)
+  end
+  local clipper = E.clipper
+  E.grip_hot_prev, E.grip_hot = E.grip_hot, nil
+  ImGui.ListClipper_Begin(clipper, #rows)
+  if E.scroll_to and ImGui.ListClipper_IncludeItemByIndex then
+    for i, b in ipairs(rows) do
+      if b.id == E.scroll_to then ImGui.ListClipper_IncludeItemByIndex(clipper, i - 1) end
+    end
+  end
+  while ImGui.ListClipper_Step(clipper) do
+  local first, last = ImGui.ListClipper_GetDisplayRange(clipper)
+  for ri = first + 1, last do
+    local b = rows[ri]
     ImGui.PushID(ctx, b.id)
     ImGui.TableNextRow(ctx)
-    if E.sel_id == b.id then
-      ImGui.TableSetBgColor(ctx, ImGui.TableBgTarget_RowBg1,
-        (theme.tab_selected_color() & ~0xFF) | 0x38)
-    end
 
-    -- reorder handle (drag and drop)
     ImGui.TableSetColumnIndex(ctx, 0)
-    theme.reorder_handle(b.id, E.sel_id == b.id, tostring(i)) -- custom.111: row number, no dragging
+    local row = rt_row_begin(ctx, b)
+    local clicked, drop = rt_row_handle(ctx, row, b, nums[b], can_move, why, numw)
+    if clicked then rt_click_select(ctx, rows, b) end
+    if drop then pending = { op = "move", id = drop, target = b } end
     if E.scroll_to == b.id then
       ImGui.SetScrollHereY(ctx, 0.5)
       E.scroll_to = nil
     end
-    if ImGui.IsItemClicked(ctx) then E.sel_id = b.id end
-    if ImGui.IsItemHovered(ctx) then
-      ImGui.SetTooltip(ctx, "Rule " .. i .. " of " .. #rules .. "\nThe order is set in the tag bar (Ctrl+Alt+drag).")
-    end
 
-    -- Visible: the button is shown in the Track Tags window
-    ImGui.TableSetColumnIndex(ctx, 1)
-    local rvv, vis = theme.checkbox("##on", b.visible ~= false, true)
-    if rvv then
-      rt_push_undo(); b.visible = vis; rt_after_change(true)
-    end
-    if ImGui.IsItemHovered(ctx) then
-      ImGui.SetTooltip(ctx, "Show this tag's button in the Track Tags window.\n" ..
-                            "Unticked: the button is hidden (and switched off), the rule is kept.")
-    end
-
-    -- Name = button label
-    ImGui.TableSetColumnIndex(ctx, 2)
-    ImGui.SetNextItemWidth(ctx, -1)
-    local rvl, lbl = ImGui.InputTextWithHint(ctx, "##label", "(name)", b.lbl)
-    if rvl then
-      rt_push_undo(b.id .. "lbl"); b.lbl = lbl; rt_after_change(false)
-    end
-    if ImGui.IsItemActivated(ctx) then E.sel_id = b.id; E.name_before = b.lbl end
-    if ImGui.IsItemDeactivated(ctx) then
-      E.coalesce = nil
-      if b.lbl:match("^%s*$") then
-        b.lbl = r.pattern ~= "" and r.pattern or "Tag"
-        rt_after_change(false)
+    if b.type == "separator" then
+      ImGui.TableSetColumnIndex(ctx, 1)
+      do
+        local cx, cy = ImGui.GetCursorScreenPos(ctx)
+        rt_row_text_pop(ctx, row)
+        local rvv, vis = theme.checkbox("##on", b.visible ~= false, true)
+        local vbox_x = ImGui.GetItemRectMin(ctx)
+        rt_row_text_push(ctx, row)
+        if rvv then
+          rt_push_undo(nil, vis and "show separator" or "hide separator")
+          for _, t in ipairs(rt_targets(rows, b, "separator")) do t.visible = vis end
+          rt_after_change(true)
+        end
+        if ImGui.IsItemHovered(ctx) then
+          ImGui.SetTooltip(ctx, "Show this separator in the bar.\nUnticked: hidden, not removed.")
+        end
+        local c2, d2 = rt_grip_zone2(ctx, cx, cy, vbox_x, b, can_move, why)
+        if c2 then rt_click_select(ctx, rows, b) end
+        if d2 then pending = { op = "move", id = d2, target = b } end
       end
-      if tt_name_taken(b.lbl, b) then -- custom.150: duplicate name refused
-        E.name_warn = { txt = "\"" .. b.lbl .. "\" is already the name of another tag.", t0 = reaper.time_precise() }
-        b.lbl = tt_unique_name(E.name_before or "Tag", b)
-        rt_after_change(false)
-      end
-    end
-
-    -- Match
-    ImGui.TableSetColumnIndex(ctx, 3)
-    rt_mode_combo(ctx, b)
-
-    -- Not (custom.35): keep the tracks whose name does NOT match
-    ImGui.TableSetColumnIndex(ctx, 4)
-    local rvn, inv = theme.checkbox("##not", r.invert, true)
-    if rvn then rt_push_undo(); r.invert = inv; rt_after_change(false) end
-    if ImGui.IsItemHovered(ctx) then
-      ImGui.SetTooltip(ctx, "Not: the tag takes every track whose name does NOT match.\n" ..
-                            "With Children = include, an excluded folder excludes its tracks too.")
-    end
-
-    -- Pattern
-    ImGui.TableSetColumnIndex(ctx, 5)
-    local perr, ppos = res.err, res.errpos
-    if perr then ImGui.PushStyleColor(ctx, ImGui.Col_FrameBg, rt_rgba(0x5A2320)) end
-    ImGui.SetNextItemWidth(ctx, -1)
-    local rvp, pat = ImGui.InputText(ctx, "##pat", r.pattern)
-    if perr then ImGui.PopStyleColor(ctx) end
-    if rvp then
-      rt_push_undo(b.id .. "pat"); r.pattern = pat; rt_after_change(false)
-    end
-    if ImGui.IsItemActivated(ctx) then E.sel_id = b.id end
-    if ImGui.IsItemDeactivated(ctx) then E.coalesce = nil end
-    if perr and ImGui.IsItemHovered(ctx) then
-      ImGui.SetTooltip(ctx, "Invalid pattern: " .. tostring(perr) ..
-                            (ppos and ("\nat character " .. ppos) or "") ..
-                            "\n\nThis rule matches nothing until it is fixed.")
-    end
-
-    -- Aa
-    ImGui.TableSetColumnIndex(ctx, 6)
-    local rvc, ci = theme.checkbox("##ci", r.ci, true)
-    if rvc then rt_push_undo(); r.ci = ci; rt_after_change(false) end
-    if ImGui.IsItemHovered(ctx) then ImGui.SetTooltip(ctx, "Ignore case (ASCII only)") end
-
-    -- Filter
-    ImGui.TableSetColumnIndex(ctx, 7)
-    rt_filter_combo(ctx, b)
-
-    -- Colour (custom.35): track colour, or a colour of its own
-    ImGui.TableSetColumnIndex(ctx, 8)
-    if r.color then
-      local rvcol, rgb = theme.color_swatch("##col", r.color)
-      if rvcol then rt_push_undo(b.id .. "col"); r.color = rgb & 0xFFFFFF; rt_after_change(false) end
+      ImGui.TableSetColumnIndex(ctx, 2)
+      E.name_col_w = ImGui.GetContentRegionAvail(ctx)
+      ImGui.SetNextItemWidth(ctx, -1)
+      local rvs, title = ImGui.InputTextWithHint(ctx, "##sep", "(separator, no title)", b.lbl or "")
+      if ImGui.IsItemActivated(ctx) then rt_select_row(b); rt_push_undo(b.id .. "sep", "rename separator") end
       if ImGui.IsItemDeactivated(ctx) then E.coalesce = nil end
-      theme.same_line_tight()
-      if theme.icon_button("x") then rt_push_undo(); r.color = nil; rt_after_change(false) end
-      if ImGui.IsItemHovered(ctx) then ImGui.SetTooltip(ctx, "Back to the colour of the tracks") end
-    else
-      local fh = ImGui.GetFrameHeight(ctx)
+      if rvs then
+        b.lbl = (title:gsub("^%s+", ""))
+        b:update_lbl_size()
+        b:update_w_by_lbl_w()
+        update_button_positions()
+        E.dirty_at = reaper.time_precise()
+      end
+      ImGui.TableSetColumnIndex(ctx, 5)
       ImGui.AlignTextToFramePadding(ctx)
-      ImGui.TextColored(ctx, rt_rgba(RT_COL_DIM), "track")
-      if ImGui.IsItemHovered(ctx) then ImGui.SetTooltip(ctx, "The button takes the colour of its tracks") end
-      ImGui.SameLine(ctx, 0, theme.SWATCH_GAP)
-      if theme.icon_button("+") then
-        rt_push_undo()
-        r.color = math.floor((b.r or 0.5) * 255 + 0.5) << 16 | math.floor((b.g or 0.5) * 255 + 0.5) << 8
-                  | math.floor((b.b or 0.5) * 255 + 0.5)
+      rt_row_text(ctx, row, "separator")
+    else
+      local r = b.rule
+      local is_rule = b.type == "rule"
+      local res = is_rule and results[b] or nil
+
+      ImGui.TableSetColumnIndex(ctx, 1)
+      local vcx, vcy = ImGui.GetCursorScreenPos(ctx)
+      local rvv, vis = theme.checkbox("##on", b.visible ~= false, true)
+      local vbox_x = ImGui.GetItemRectMin(ctx)
+      if rvv then
+        rt_push_undo(nil, vis and "show tag" or "hide tag")
+        for _, t in ipairs(rt_targets(rows, b, "tag")) do
+          t.visible = vis
+          if not vis then t.toggle_state, t.excluded, t.required = false, false, false end
+        end
+        rt_after_change(true)
+      end
+      if ImGui.IsItemHovered(ctx) then
+        ImGui.SetTooltip(ctx, "Show this tag in the bar.\nUnticked: hidden (and switched off), not removed.")
+      end
+      do
+        local c2, d2 = rt_grip_zone2(ctx, vcx, vcy, vbox_x, b, can_move, why)
+        if c2 then rt_click_select(ctx, rows, b) end
+        if d2 then pending = { op = "move", id = d2, target = b } end
+      end
+
+      ImGui.TableSetColumnIndex(ctx, 2)
+      E.name_col_w = ImGui.GetContentRegionAvail(ctx)
+      rt_name_button_begin(ctx, row, b, isz)
+      local rvl, lbl = ImGui.InputTextWithHint(ctx, "##label", "(name)", b.lbl or "")
+      rt_name_button_end(ctx)
+      if ImGui.IsItemActivated(ctx) then
+        rt_select_row(b)
+        E.name_before = b.lbl
+        rt_push_undo(b.id .. "lbl", "rename tag")
+      end
+      if rvl then b.lbl = lbl; rt_after_change(false) end
+      if ImGui.IsItemDeactivated(ctx) then
+        E.coalesce = nil
+        if (b.lbl or ""):match("^%s*$") then
+          b.lbl = (is_rule and r.pattern ~= "" and r.pattern) or E.name_before or "Tag"
+          rt_after_change(false)
+        end
+        if tt_name_taken(b.lbl, b) then
+          E.name_warn = { txt = "\"" .. b.lbl .. "\" is already the name of another tag.", t0 = reaper.time_precise() }
+          b.lbl = tt_unique_name(E.name_before or "Tag", b)
+          rt_after_change(false)
+        end
+      end
+
+      ImGui.TableSetColumnIndex(ctx, 3)
+      if is_rule then rt_mode_combo(ctx, b, rows) else rt_dash(ctx) end
+
+      ImGui.TableSetColumnIndex(ctx, 4)
+      if is_rule then
+        local rvn, inv = theme.checkbox("##not", r.invert, true)
+        if rvn then
+          rt_push_undo(nil, "edit rule")
+          for _, t in ipairs(rt_targets(rows, b, "rule")) do t.rule.invert = inv end
+          rt_after_change(false)
+        end
+        if ImGui.IsItemHovered(ctx) then
+          ImGui.SetTooltip(ctx, "Not: the tag takes every track whose name does NOT match.\n" ..
+                                "With Children = include, an excluded folder excludes its tracks too.")
+        end
+      else
+        rt_dash(ctx)
+      end
+
+      ImGui.TableSetColumnIndex(ctx, 5)
+      if is_rule then
+        local perr, ppos = res.err, res.errpos
+        if perr then ImGui.PushStyleColor(ctx, ImGui.Col_FrameBg, rt_rgba(0x5A2320)) end
+        ImGui.SetNextItemWidth(ctx, -1)
+        local rvp, pat = ImGui.InputText(ctx, "##pat", r.pattern)
+        if perr then ImGui.PopStyleColor(ctx) end
+        if ImGui.IsItemActivated(ctx) then rt_select_row(b); rt_push_undo(b.id .. "pat", "edit pattern") end
+        if rvp then r.pattern = pat; rt_after_change(false) end
+        if ImGui.IsItemDeactivated(ctx) then E.coalesce = nil end
+        if perr and ImGui.IsItemHovered(ctx) then
+          ImGui.SetTooltip(ctx, "Invalid pattern: " .. tostring(perr) ..
+                                (ppos and ("\nat character " .. ppos) or "") ..
+                                "\n\nThis rule matches nothing until it is fixed.")
+        end
+      else
+        local names = tt_track_names(b, 12)
+        ImGui.BeginDisabled(ctx)
+        ImGui.SetNextItemWidth(ctx, -1)
+        ImGui.InputText(ctx, "##trk", names ~= "" and names or "(no track)", ImGui.InputTextFlags_ReadOnly)
+        ImGui.EndDisabled(ctx)
+        if ImGui.IsItemHovered(ctx, ImGui.HoveredFlags_AllowWhenDisabled) then
+          ImGui.SetTooltip(ctx, (names ~= "" and (tt_track_names(b, 60) .. "\n") or "") ..
+                                "Set automatically (not editable here).")
+        end
+      end
+
+      ImGui.TableSetColumnIndex(ctx, 6)
+      if is_rule then
+        local rvc, ci = theme.checkbox("##ci", r.ci, true)
+        if rvc then
+          rt_push_undo(nil, "edit rule")
+          for _, t in ipairs(rt_targets(rows, b, "rule")) do t.rule.ci = ci end
+          rt_after_change(false)
+        end
+        if ImGui.IsItemHovered(ctx) then ImGui.SetTooltip(ctx, "Ignore case (ASCII only)") end
+      else
+        rt_dash(ctx)
+      end
+
+      ImGui.TableSetColumnIndex(ctx, 7)
+      if is_rule then rt_filter_combo(ctx, b, rows) else rt_dash(ctx) end
+
+      ImGui.TableSetColumnIndex(ctx, 8)
+      rt_row_text_pop(ctx, row)
+      local own = (is_rule and r.color) or (not is_rule and b.custom_color) or nil
+      local rvcol, rgb = theme.color_swatch("##col", tt_tag_rgb(b) or TT_DEFAULT_RGB)
+      if ImGui.IsItemActivated(ctx) then rt_select_row(b); rt_push_undo(nil, "tag colour") end
+      if rvcol then
+        for _, t in ipairs(rt_targets(rows, b, "tag")) do
+          if t.type == "rule" then t.rule.color = rgb & 0xFFFFFF else t.custom_color = rgb & 0xFFFFFF end
+        end
         rt_after_change(false)
       end
-      if ImGui.IsItemHovered(ctx) then ImGui.SetTooltip(ctx, "Give this button a colour of its own") end
-    end
-
-    -- Children
-    ImGui.TableSetColumnIndex(ctx, 9)
-    rt_children_combo(ctx, b)
-
-    -- Fl: also show the parent folder of the matched tracks
-    ImGui.TableSetColumnIndex(ctx, 10)
-    local rvf, fl = theme.checkbox("##fl", r.parent, true)
-    if rvf then rt_push_undo(); r.parent = fl; rt_after_change(b.toggle_state) end
-    if ImGui.IsItemHovered(ctx) then
-      ImGui.SetTooltip(ctx, "Folder: when this tag is on, also show the parent\n" ..
-                            "folder track of each matched track.")
-    end
-
-    -- Hits
-    ImGui.TableSetColumnIndex(ctx, 11)
-    local main = res.timed_out and ("!" .. #res.tracks) or (perr and "err" or tostring(#res.tracks))
-    theme.center_text(main)
-    if res.timed_out then
-      ImGui.TextColored(ctx, rt_rgba(RT_COL_WARN), main)
       if ImGui.IsItemHovered(ctx) then
-        ImGui.SetTooltip(ctx, "This pattern is too slow and timed out.\nSimplify it.")
+        ImGui.SetTooltip(ctx, own and "Colour of its own (click to change it)"
+                                  or "Colour of its tracks (click to give it a colour of its own)")
       end
-    elseif perr then
-      ImGui.TextColored(ctx, rt_rgba(RT_COL_ERR), main)
-    else
-      ImGui.Text(ctx, main)
+      if own then
+        theme.same_line_tight()
+        if theme.icon_button("x") then
+          rt_push_undo(nil, "tag colour")
+          for _, t in ipairs(rt_targets(rows, b, "tag")) do
+            if t.type == "rule" then t.rule.color = nil else t.custom_color = nil end
+          end
+          rt_after_change(false)
+        end
+        if ImGui.IsItemHovered(ctx) then ImGui.SetTooltip(ctx, "Back to the colour of its tracks") end
+      end
+
+      rt_row_text_push(ctx, row)
+      ImGui.TableSetColumnIndex(ctx, 9)
+      if is_rule then rt_children_combo(ctx, b, rows) else rt_dash(ctx) end
+
+      ImGui.TableSetColumnIndex(ctx, 10)
+      if is_rule then
+        local rvf, fl = theme.checkbox("##fl", r.parent, true)
+        if rvf then
+          rt_push_undo(nil, "edit rule")
+          local lit = false
+          for _, t in ipairs(rt_targets(rows, b, "rule")) do
+            t.rule.parent = fl
+            if t.toggle_state then lit = true end
+          end
+          rt_after_change(lit)
+        end
+        if ImGui.IsItemHovered(ctx) then
+          ImGui.SetTooltip(ctx, "Folder: when this tag is on, also show the parent\n" ..
+                                "folder track of each matched track.")
+        end
+      else
+        rt_dash(ctx)
+      end
+
+      ImGui.TableSetColumnIndex(ctx, 11)
+      if is_rule then
+        local perr = res.err
+        local main = res.timed_out and ("!" .. #res.tracks) or (perr and "err" or tostring(#res.tracks))
+        theme.center_text(main)
+        if res.timed_out then
+          ImGui.TextColored(ctx, rt_rgba(RT_COL_WARN), main)
+          if ImGui.IsItemHovered(ctx) then
+            ImGui.SetTooltip(ctx, "This pattern is too slow and timed out.\nSimplify it.")
+          end
+        elseif perr then
+          ImGui.TextColored(ctx, rt_rgba(RT_COL_ERR), main)
+        else
+          rt_row_text(ctx, row, main)
+        end
+      else
+        local n = 0
+        for _, tr in ipairs(b.tracks or {}) do
+          if reaper.ValidatePtr(tr, "MediaTrack*") then n = n + 1 end
+        end
+        theme.center_text(tostring(n))
+        rt_row_text(ctx, row, tostring(n))
+      end
     end
 
-    -- row menu
     ImGui.TableSetColumnIndex(ctx, 12)
-    if theme.icon_button("...", true) then ImGui.OpenPopup(ctx, "rowmenu") end
+    rt_row_text_pop(ctx, row)
+    local menu = theme.icon_button("...", true)
+    if menu or rt_row_right_clicked(ctx, row) then
+      rt_select_row(b)
+      ImGui.OpenPopup(ctx, "rowmenu")
+    end
     if ImGui.BeginPopup(ctx, "rowmenu") then
-      if ImGui.MenuItem(ctx, "Select its tracks", nil, false, #res.tracks > 0) then -- custom.118
-        tag_select_tracks({ tracks = res.tracks })
-      end
-      ImGui.Separator(ctx)
-      if ImGui.MenuItem(ctx, "Duplicate") then pending = { op = "dup", i = i } end
-      if ImGui.MenuItem(ctx, "Delete") then pending = { op = "del", i = i } end
+      local p = rt_row_menu(ctx, rows, b, results)
+      if p then pending = p end
       ImGui.EndPopup(ctx)
     end
+    rt_row_end(ctx, row, E.multi and E.multi[b.id], body_top)
     ImGui.PopID(ctx)
   end
-  rt_pop_rows(ctx) -- custom.153
+  end
+  rt_pop_rows(ctx)
   ImGui.EndTable(ctx)
-  rt_apply_pending(pending)
+  return pending
 end
 
 ------------------------------------------------------------ action bar
-local function rt_action_bar(ctx, FS)
+local function rt_plus_button(ctx, txt)
+  local th = ImGui.GetTextLineHeight(ctx)
+  local sz = math.max(6, floor(th * 0.65 + 0.5))
+  local gap = math.max(3, floor(th * 0.35 + 0.5))
+  local spw = ImGui.CalcTextSize(ctx, " ")
+  local n = math.max(1, math.ceil((sz + gap) / math.max(1, spw)))
+  local clicked = theme.button(string.rep(" ", n) .. txt)
+  local x1, y1 = ImGui.GetItemRectMin(ctx)
+  local _, y2 = ImGui.GetItemRectMax(ctx)
+  local padx = ImGui.GetStyleVar(ctx, ImGui.StyleVar_FramePadding)
+  local t = math.max(2, floor(sz * 0.22 + 0.5))
+  if (sz - t) % 2 == 1 then sz = sz + 1 end
+  local x = floor(x1 + padx + 0.5)
+  local y = floor((y1 + y2) * 0.5 - sz * 0.5 + 0.5)
+  local o = (sz - t) // 2
+  local col = ImGui.GetColor(ctx, ImGui.Col_Text)
+  local dl = ImGui.GetWindowDrawList(ctx)
+  ImGui.DrawList_AddRectFilled(dl, x + o, y, x + o + t, y + sz, col)
+  ImGui.DrawList_AddRectFilled(dl, x, y + o, x + sz, y + o + t, col)
+  return clicked
+end
+
+local function rt_action_bar(ctx, FS, rows)
   local E = RuleEditor
   local startx = ImGui.GetCursorPosX(ctx)
   local availw = ImGui.GetContentRegionAvail(ctx)
-  local locked = rules_is_locked() -- custom.34
-  ImGui.BeginDisabled(ctx, locked)
-  if theme.button("+ tag rule", FS * 8) then rt_add_rule() end
-  ImGui.EndDisabled(ctx)
-  if ImGui.IsItemHovered(ctx) then ImGui.SetTooltip(ctx, "Add a rule tag.") end
+  local HOVER_DIS = ImGui.HoveredFlags_AllowWhenDisabled
+  if rt_plus_button(ctx, "Rule tag") then rt_add_rule() end
+  if ImGui.IsItemHovered(ctx) then ImGui.SetTooltip(ctx, "New tag made by a rule on the track names\n(under the selected row).") end
   ImGui.SameLine(ctx)
-  ImGui.BeginDisabled(ctx, #E.undo == 0 or locked)
-  if theme.button("Undo", FS * 4) then rt_undo() end
+  ImGui.BeginDisabled(ctx, reaper.CountSelectedTracks(0) == 0)
+  if rt_plus_button(ctx, "Selection tag") then rt_add_from_selection() end
   ImGui.EndDisabled(ctx)
-  if ImGui.IsItemHovered(ctx) then
-    ImGui.SetTooltip(ctx, "Undo a change to the RULES (Ctrl+Z in this window).")
+  if ImGui.IsItemHovered(ctx, HOVER_DIS) then
+    ImGui.SetTooltip(ctx, "New tag from the selected tracks\n(under the selected row).")
   end
+  ImGui.SameLine(ctx)
+  if rt_plus_button(ctx, "Folder tags") then rt_add_folder_tags() end
+  if ImGui.IsItemHovered(ctx) then ImGui.SetTooltip(ctx, "New tag for every folder track that has none.") end
+  ImGui.SameLine(ctx)
+  ImGui.BeginDisabled(ctx, main_menu.button_ordering ~= 3)
+  if rt_plus_button(ctx, "Separator") then rt_add_separator() end
+  ImGui.EndDisabled(ctx)
+  if ImGui.IsItemHovered(ctx, HOVER_DIS) then
+    ImGui.SetTooltip(ctx, main_menu.button_ordering == 3 and "Insert a separator under the selected row."
+      or "Separators need manual sorting\n(Settings > Behaviour > Sort buttons > manually).")
+  end
+  local sel, res = {}, nil
+  for _, b in ipairs(rows or {}) do
+    if E.multi and E.multi[b.id] then sel[#sel + 1] = b end
+  end
+  ImGui.SameLine(ctx, 0, FS * 3)
+  ImGui.BeginDisabled(ctx, #sel == 0)
+  if theme.button("Remove selected") then res = { op = "del", list = sel } end
+  ImGui.EndDisabled(ctx)
+  if ImGui.IsItemHovered(ctx, HOVER_DIS) then
+    ImGui.SetTooltip(ctx, (#sel == 0 and "Select rows first (click, Ctrl+click, Shift+click)."
+      or (#sel == 1 and "Remove the selected row." or ("Remove the %d selected rows."):format(#sel)))
+      .. "\n(Delete key in this window)")
+  end
+  local ul, rl = tt_undo_label(), tt_redo_label()
+  ImGui.SameLine(ctx, 0, FS * 3)
+  ImGui.BeginDisabled(ctx, not ul)
+  if theme.button("Undo", FS * 4) then tt_undo() end
+  ImGui.EndDisabled(ctx)
+  if ImGui.IsItemHovered(ctx, HOVER_DIS) then
+    ImGui.SetTooltip(ctx, (ul and ("Undo: " .. ul) or "Nothing to undo") .. "\n(Ctrl+Z in this window)")
+  end
+  ImGui.SameLine(ctx)
+  ImGui.BeginDisabled(ctx, not rl)
+  if theme.button("Redo", FS * 4) then tt_redo() end
+  ImGui.EndDisabled(ctx)
+  if ImGui.IsItemHovered(ctx, HOVER_DIS) then
+    ImGui.SetTooltip(ctx, (rl and ("Redo: " .. rl) or "Nothing to redo") .. "\n(Ctrl+Shift+Z in this window)")
+  end
+  local now = reaper.time_precise()
   if E.dirty_at then
     ImGui.SameLine(ctx)
     ImGui.TextColored(ctx, rt_rgba(RT_COL_DIM), "saving...")
+  elseif E.toast and now - (E.toast_at or 0) < 2 then
+    ImGui.SameLine(ctx)
+    ImGui.TextColored(ctx, rt_rgba(RT_COL_OK), E.toast)
   end
-  rt_footer_close(ctx, FS, startx, availw) -- custom.111: "?" and Close
+  local w = E.name_warn
+  if w then
+    if now - w.t0 < 4 then
+      ImGui.SameLine(ctx)
+      ImGui.TextColored(ctx, rt_rgba(RT_COL_ERR), w.txt)
+    else
+      E.name_warn = nil
+    end
+  end
+  rt_footer_close(ctx, FS, startx, availw)
+  return res
 end
 
--- custom.111: "?" and Close (custom.122: "?" opens the README), at the right end of the current line, in every tab
--- custom.153: "Help" instead of "?", like Lolol_Startup Actions: opens the Help window.
--- extra: room taken on the right (scrollbar of the Settings tab)
 function rt_footer_close(ctx, FS, startx, availw, extra)
   local E = RuleEditor
   local wclose, whelp, gap = FS * 6.5, FS * 4.5, FS * 0.4
-  -- custom.153: the line needs what is on its left, a gap, Help and Close
   local x2 = ImGui.GetItemRectMax(ctx)
   local padx = ImGui.GetStyleVar(ctx, ImGui.StyleVar_WindowPadding)
   rt_need(x2 - (E.win_x or 0) + FS + whelp + gap + wclose + padx + (extra or 0), nil)
@@ -5410,81 +5632,11 @@ function rt_footer_close(ctx, FS, startx, availw, extra)
   if theme.button("Close", wclose) then E.close_requested = true end
 end
 
------------------------------------------------------------- tracks preview
-local function rt_draw_preview(ctx, FS, w, h, rules, results)
-  if not ImGui.BeginChild(ctx, "preview", w, h, ImGui.ChildFlags_Borders) then return end
-  theme.section("Tracks preview")
-  local total = reaper.CountTracks(0)
-  if total == 0 then
-    ImGui.TextColored(ctx, rt_rgba(RT_COL_DIM), "This project has no tracks.")
-    ImGui.EndChild(ctx)
-    return
-  end
-  -- which rule tags contain each track
-  local member = {}
-  for _, b in ipairs(rules) do
-    for _, tr in ipairs(results[b].tracks) do
-      local t = member[tr]
-      if not t then t = {}; member[tr] = t end
-      t[#t + 1] = b.visible == false and ("(" .. b.lbl .. ")") or b.lbl
-    end
-  end
-  local rows = {}
-  for i = 0, total - 1 do
-    local tr = reaper.GetTrack(0, i)
-    if member[tr] then rows[#rows + 1] = tr end
-  end
-  if #rows == 0 then
-    ImGui.TextColored(ctx, rt_rgba(RT_COL_DIM), string.format(
-      "None of your rules match any of the %d tracks here.", total))
-    ImGui.EndChild(ctx)
-    return
-  end
-  ImGui.TextColored(ctx, rt_rgba(RT_COL_DIM), string.format(
-    "%d of %d tracks are in a rule tag%s -- click one to select it in the project",
-    #rows, total, #rows > RT_PREVIEW_MAX and (" (first " .. RT_PREVIEW_MAX .. " shown)") or ""))
-  ImGui.Spacing(ctx)
-  local flags = ImGui.TableFlags_RowBg | ImGui.TableFlags_ScrollY | ImGui.TableFlags_SizingStretchProp
-  if ImGui.BeginTable(ctx, "previewtbl_track", 3, flags) then
-    rt_push_rows(ctx, FS) -- custom.153
-    ImGui.TableSetupColumn(ctx, "##c", ImGui.TableColumnFlags_WidthFixed, FS * 1.6)
-    ImGui.TableSetupColumn(ctx, "Name", ImGui.TableColumnFlags_WidthStretch, 2.0)
-    ImGui.TableSetupColumn(ctx, "Rule", ImGui.TableColumnFlags_WidthStretch, 1.0)
-    for i = 1, math.min(#rows, RT_PREVIEW_MAX) do
-      local tr = rows[i]
-      ImGui.PushID(ctx, i)
-      ImGui.TableNextRow(ctx)
-      ImGui.TableSetColumnIndex(ctx, 0)
-      local native = reaper.GetTrackColor(tr)
-      local col = 0x555555
-      if native ~= 0 then
-        local cr, cg, cb = reaper.ColorFromNative(native)
-        col = (cr << 16) | (cg << 8) | cb
-      end
-      ImGui.ColorButton(ctx, "##sw", rt_rgba(col),
-                        ImGui.ColorEditFlags_NoTooltip | ImGui.ColorEditFlags_NoDragDrop, FS, FS)
-      ImGui.TableSetColumnIndex(ctx, 1)
-      local _, name = reaper.GetSetMediaTrackInfo_String(tr, "P_NAME", "", false)
-      local shown = name ~= "" and name or "(unnamed)"
-      if ImGui.Selectable(ctx, shown, false, ImGui.SelectableFlags_SpanAllColumns) then
-        reaper.SetOnlyTrackSelected(tr)
-        reaper.Main_OnCommand(40913, 0) -- Track: Vertical scroll selected tracks into view
-      end
-      ImGui.TableSetColumnIndex(ctx, 2)
-      ImGui.TextColored(ctx, rt_rgba(RT_COL_DIM), table.concat(member[tr], ", "))
-      ImGui.PopID(ctx)
-    end
-    rt_pop_rows(ctx) -- custom.153
-    ImGui.EndTable(ctx)
-  end
-  ImGui.EndChild(ctx)
-end
-
 ------------------------------------------------------------ pattern tester
 local RT_TESTER_MODES = {
-  { value = "substring", label = "contains" },
-  { value = "glob",      label = "glob" },
-  { value = "regex",     label = "regex" },
+  { value = "substring", label = "Contains" },
+  { value = "glob",      label = "Glob" },
+  { value = "regex",     label = "Regex" },
 }
 
 local function rt_run_tester(t)
@@ -5519,6 +5671,7 @@ local function rt_draw_tester(ctx, FS, w, h)
   local rvs, subj = ImGui.InputTextWithHint(ctx, "##subject", "a name to try it on", t.subject)
   if rvs then t.subject = subj end
   ImGui.Spacing(ctx)
+  RuleEditor.tester_top = ImGui.GetCursorPosY(ctx)
   local res = rt_run_tester(t)
   if res.err then
     ImGui.TextColored(ctx, rt_rgba(RT_COL_ERR), "Invalid pattern")
@@ -5561,62 +5714,8 @@ local function rt_draw_tester(ctx, FS, w, h)
   ImGui.EndChild(ctx)
 end
 
------------------------------------------------------------- whole window
-local function rt_draw_rules_tab(ctx, FS)
-  local E = RuleEditor
-  local rules = rt_rules()
-  -- custom.36: recompute only when the project or a rule has changed
-  local key = tostring(reaper.EnumProjects(-1, "")) .. ":" .. reaper.GetProjectStateChangeCount(0)
-              .. ":" .. (E.edit_gen or 0) .. ":" .. #rules
-  if E.cache_key ~= key or not E.cache then E.cache, E.cache_key = {}, key end
-  local results = E.cache
-  for _, b in ipairs(rules) do
-    if not results[b] then
-      local tracks, _, timed_out, err, errpos = RuleTags.match(b.rule)
-      results[b] = { tracks = tracks, timed_out = timed_out, err = err, errpos = errpos }
-    end
-  end
-
-  local availw, availh = ImGui.GetContentRegionAvail(ctx)
-  local statush = ImGui.GetTextLineHeightWithSpacing(ctx)
-  local statusy = ImGui.GetCursorPosY(ctx) + availh - statush
-  availh = availh - statush
-  local bottom = math.min(math.max(FS * 13, availh * 0.35), availh * 0.6)
-  local barh = ImGui.GetFrameHeight(ctx) + FS * 0.9
-  local locked = rules_is_locked() -- custom.34
-  local noteh = (#rules == 0 or locked) and ImGui.GetTextLineHeightWithSpacing(ctx) or 0
-  local tableh = availh - bottom - barh - FS * 0.6 - noteh
-  -- custom.153: table (6 lines), button line, preview / tester (13 lines) and status line
-  rt_need_height(ctx, math.max(FS * 13 / 0.6, FS * 6 + FS * 13 + barh + FS * 0.6 + noteh) + statush)
-
-  ImGui.BeginDisabled(ctx, locked)
-  rt_draw_table(ctx, FS, math.max(tableh, FS * 6), rules, results)
-  ImGui.EndDisabled(ctx)
-  if locked then
-    ImGui.TextColored(ctx, rt_rgba(RT_COL_WARN), "This rule set is locked -- untick Locked to edit it.")
-  elseif #rules == 0 then
-    ImGui.TextColored(ctx, rt_rgba(RT_COL_DIM), "No rule tag yet -- click + tag rule.")
-  end
-  ImGui.Spacing(ctx)
-  rt_action_bar(ctx, FS)
-  ImGui.Spacing(ctx)
-  local spacing = ImGui.GetStyleVar(ctx, ImGui.StyleVar_ItemSpacing)
-  local leftw = math.floor(availw * 0.58)
-  rt_draw_preview(ctx, FS, leftw, bottom, rules, results)
-  ImGui.SameLine(ctx)
-  rt_draw_tester(ctx, FS, availw - leftw - spacing, bottom)
-
-  -- status line
-  if ImGui.GetCursorPosY(ctx) < statusy then ImGui.SetCursorPosY(ctx, statusy) end
-  if E.toast and reaper.time_precise() - (E.toast_at or 0) < 2 then
-    ImGui.TextColored(ctx, rt_rgba(RT_COL_OK), E.toast)
-  else
-    ImGui.Text(ctx, "")
-  end
-end
-
------------------------------------------------------------- settings tab (custom.111)
--- custom.154: small tick box, the size of the ones in the tables (same padding as the table rows)
+------------------------------------------------------------ settings tab
+-- Small tick box, the size of the ones in the tables (same padding as the table rows)
 local function rt_small_checkbox(ctx, FS, label, value)
   rt_push_rows(ctx, FS)
   local rv, v = theme.checkbox(label, value)
@@ -5624,8 +5723,7 @@ local function rt_small_checkbox(ctx, FS, label, value)
   return rv, v
 end
 
--- custom.154: radio button as small as the tick boxes (no vertical padding: the circle is as
--- high as the text)
+-- Radio button as small as the tick boxes (no vertical padding: the circle is as high as the text)
 local function rt_small_radio(ctx, FS, label, active)
   ImGui.PushStyleVar(ctx, ImGui.StyleVar_FramePadding, math.floor(FS * theme.PAD_X + 0.5), 0)
   local rv = ImGui.RadioButton(ctx, label, active)
@@ -5643,13 +5741,11 @@ local function st_check(ctx, label, key, after, tip)
   if tip and ImGui.IsItemHovered(ctx) then ImGui.SetTooltip(ctx, tip) end
 end
 
--- custom.137: "Width" removed (the tags always take the window's width), "Inner margin" removed
--- (same job as Height), "Spacing" renamed. Height goes up to 3 to make up for Inner margin.
-local ST_SLIDERS = { -- key, label, min, max, float
+local ST_SLIDERS = {
   { "start_x", "Side margins", 0, 50 },
   { "start_y", "Top margin", 0, 50 },
   { "h", "Height (x font)", 1, 3, true },
-  { "pad_y", "Space between buttons", 0, 20 }, -- custom.113: also used between buttons sharing a row
+  { "pad_y", "Space between buttons", 0, 20 },
   { "edge_radius", "Edge radius", 0, 100 },
   { "edge_thickness", "Edge thickness", 1, 5 },
 }
@@ -5666,18 +5762,15 @@ local function rt_draw_settings_tab(ctx, FS)
   local availw = ImGui.GetContentRegionAvail(ctx)
   local footh = ImGui.GetFrameHeightWithSpacing(ctx) + FS * 0.5
   local _, availh = ImGui.GetContentRegionAvail(ctx)
-  -- custom.154: Help and Close are under the scrolling part again (they scrolled out of sight
-  -- when the window was made lower)
   local childh = math.max(FS * 10, availh - footh)
-  rt_need_height(ctx, FS * 10 + footh) -- custom.153
+  rt_need_height(ctx, FS * 10 + footh)
   if ImGui.BeginChild(ctx, "settings_body", 0, childh) then
 
-    -- Configuration
     theme.section("Configuration")
     if theme.button("Load configuration...") then config_load() end
     ImGui.SameLine(ctx)
     if theme.button("Save configuration...") then config_save() end
-    rt_need_row(ctx, ImGui.GetStyleVar(ctx, ImGui.StyleVar_ScrollbarSize)) -- custom.153
+    rt_need_row(ctx, ImGui.GetStyleVar(ctx, ImGui.StyleVar_ScrollbarSize))
     ImGui.SameLine(ctx)
     ImGui.TextColored(ctx, rt_rgba(RT_COL_DIM), TT_LAST_CONFIG and ("Last: " .. TT_LAST_CONFIG) or "")
     ImGui.TextColored(ctx, rt_rgba(RT_COL_DIM), "Presets folder: " .. RuleStore.dir)
@@ -5686,13 +5779,38 @@ local function rt_draw_settings_tab(ctx, FS)
       reaper.RecursiveCreateDirectory(RuleStore.dir, 0)
       if reaper.CF_ShellExecute then reaper.CF_ShellExecute(RuleStore.dir) end
     end
+    local dp = tt_default_config_path()
+    ImGui.AlignTextToFramePadding(ctx)
+    ImGui.Text(ctx, "Default for projects without tags:")
+    ImGui.SameLine(ctx)
+    if dp then
+      local name = dp:match("[^/\\]+$") or dp
+      if reaper.file_exists(dp) then
+        ImGui.Text(ctx, name)
+      else
+        ImGui.TextColored(ctx, rt_rgba(RT_COL_ERR), name .. " (file not found)")
+      end
+      if ImGui.IsItemHovered(ctx) then ImGui.SetTooltip(ctx, dp) end
+    else
+      ImGui.TextColored(ctx, rt_rgba(RT_COL_DIM), "none")
+    end
+    ImGui.SameLine(ctx)
+    if theme.button("Choose...##defconf") then tt_choose_default_config() end
+    if ImGui.IsItemHovered(ctx) then
+      ImGui.SetTooltip(ctx, "A configuration file (.ttconf) whose tags are given to every project that has\n"
+        .. "no tags yet: new projects, and older projects never used with Track Tags.\n"
+        .. "Projects that already have tags are not changed. The display settings are not changed.")
+    end
+    if dp then
+      ImGui.SameLine(ctx)
+      if theme.button("None##defconf") then reaper.DeleteExtState(TT_GLOBAL_SECTION, TT_DEFAULT_KEY, true) end
+      if ImGui.IsItemHovered(ctx) then ImGui.SetTooltip(ctx, "No default configuration") end
+    end
 
     if ImGui.BeginTable(ctx, "settings_cols", 2, ImGui.TableFlags_SizingStretchSame) then
       ImGui.TableNextRow(ctx)
-      -- left column: Display, Behaviour
       ImGui.TableSetColumnIndex(ctx, 0)
       theme.section("Display", true)
-      -- custom.127: "Show title bar" moved to the main menu, next to Dock / Undock
       st_check(ctx, "Show master button", "show_master_button", update_button_positions)
       st_check(ctx, "Show ALL button", "show_all_button", function()
         if not m.show_all_button and m.all_paused then m.all_paused = false; update_visibility() end
@@ -5701,24 +5819,29 @@ local function rt_draw_settings_tab(ctx, FS)
       st_check(ctx, "Show search box", "show_search_box", function()
         update_button_positions(); update_visibility() end)
       st_check(ctx, "Show track count on tags", "show_track_count")
-      -- custom.150: own background colour for the bar (the tags window keeps its colours)
       st_check(ctx, "Own bar background colour", "bar_bg_custom", tt_apply_bar_bg)
-      if m.bar_bg_custom then
-        ImGui.SameLine(ctx)
-        local rvc, nc = ImGui.ColorEdit3(ctx, "##barbg", tonumber(m.bar_bg_color) or 0x202020,
-                                         ImGui.ColorEditFlags_NoInputs)
-        if rvc then m.bar_bg_color = nc; tt_apply_bar_bg(); store_state() end
+      ImGui.SameLine(ctx)
+      local cur = tonumber(m.bar_bg_color) or 0x202020
+      if not m.bar_bg_custom then
+        local tr, tg, tb = reaper.ColorFromNative(tt_theme_bg_native())
+        cur = (tr << 16) | (tg << 8) | tb
       end
-      st_check(ctx, "Show tag type icons", "show_type_icons", update_button_positions) -- custom.133
+      local rvc, nc = ImGui.ColorEdit3(ctx, "##barbg", cur, ImGui.ColorEditFlags_NoInputs)
+      if rvc then m.bar_bg_custom, m.bar_bg_color = true, nc; tt_apply_bar_bg(); store_state() end
+      if ImGui.IsItemHovered(ctx) then
+        ImGui.SetTooltip(ctx, m.bar_bg_custom and "Colour of the bar (click to change it)"
+                                             or "Colour of the REAPER theme (click to choose your own)")
+      end
+      st_check(ctx, "Show tag type icons", "show_type_icons", update_button_positions)
       st_check(ctx, "Show \"+ track\" button (new tag from the selected track)", "show_plus_button",
-        update_button_positions) -- custom.137
+        update_button_positions)
 
       theme.section("Behaviour", true)
       ImGui.Text(ctx, "Sort buttons")
       ImGui.Indent(ctx)
       for i, lbl in ipairs({ "by track index (separators hidden)", "alphabetically (separators hidden)",
                              "manually (Ctrl+Alt+drag)" }) do
-        if rt_small_radio(ctx, FS, lbl, m.button_ordering == i) and m.button_ordering ~= i then -- custom.154
+        if rt_small_radio(ctx, FS, lbl, m.button_ordering == i) and m.button_ordering ~= i then
           m.button_ordering = i
           if i < 3 then sort_buttons() end
           update_button_positions()
@@ -5730,50 +5853,46 @@ local function rt_draw_settings_tab(ctx, FS)
       st_check(ctx, "Show closest parent track (folder tags)", "show_closest_parent", function()
         update_folder_type_tag_buttons(); update_visibility() end)
 
-      -- right column: Buttons
       ImGui.TableSetColumnIndex(ctx, 1)
       theme.section("Buttons", true)
-      -- custom.137: "Use fixed-sized buttons" removed (always on: the bar is vertical)
       local p = properties.buttons
-      -- custom.138: room for the longest label ("Space between buttons" was cut)
       local lblw = ImGui.CalcTextSize(ctx, "Font size (Ctrl+wheel)")
       for _, sd in ipairs(ST_SLIDERS) do lblw = math.max(lblw, (ImGui.CalcTextSize(ctx, sd[2]))) end
-      -- custom.138: font size, same as Ctrl+wheel on the bar (both stay in step)
-      rt_push_rows(ctx, FS) -- custom.153: sliders as high as the table rows
+      rt_push_rows(ctx, FS)
       ImGui.SetNextItemWidth(ctx, -(lblw + FS))
       local rvf, vf = ImGui.SliderInt(ctx, "Font size (Ctrl+wheel)", floor(tonumber(p.font_size) or 14), 13, 40)
       if rvf then tt_set_font_size(vf) end
       for _, sd in ipairs(ST_SLIDERS) do
         local key, lbl, mn, mx, isf = sd[1], sd[2], sd[3], sd[4], sd[5]
         ImGui.SetNextItemWidth(ctx, -(lblw + FS))
-        local off = false
-        ImGui.BeginDisabled(ctx, off)
         local rv, v
         if isf then
           rv, v = ImGui.SliderDouble(ctx, lbl, tonumber(p[key]) or mn, mn, mx, "%.2f")
         else
           rv, v = ImGui.SliderInt(ctx, lbl, floor(tonumber(p[key]) or mn), mn, mx)
         end
-        ImGui.EndDisabled(ctx)
-        if off and ImGui.IsItemHovered(ctx, ImGui.HoveredFlags_AllowWhenDisabled) then
-          ImGui.SetTooltip(ctx, "With fixed-sized buttons, the tags take the width of the window.")
-        end
         if rv then p[key] = v; st_buttons_changed() end
       end
-      rt_pop_rows(ctx) -- custom.153
+      rt_pop_rows(ctx)
+      ImGui.Text(ctx, "Tag text in the bar:")
+      for i, lbl in ipairs({ "Left", "Centred" }) do
+        ImGui.SameLine(ctx, 0, FS)
+        local left = i == 1
+        if rt_small_radio(ctx, FS, lbl .. "##tagtext", (m.tag_text_left ~= false) == left) then
+          m.tag_text_left = left
+          store_state()
+        end
+      end
+      ImGui.Dummy(ctx, 0, math.floor(FS * 0.4 + 0.5))
       if theme.button("Reset to defaults") then
+        m.tag_text_left = true
         for _, sd in ipairs(ST_SLIDERS) do p[sd[1]] = default_values.buttons[sd[1]] end
         st_buttons_changed()
-        tt_set_font_size(default_values.buttons.font_size or 14) -- custom.138
+        tt_set_font_size(default_values.buttons.font_size or 14)
       end
       ImGui.EndTable(ctx)
     end
 
-    -- custom.137: "Danger zone / Remove all tags" removed: several tags can be removed at once
-    -- from the bar, and Undo tags brings them back.
-    -- custom.153: the "Help" heading and the "Documentation (README)" button are gone: the Help
-    -- button (next to Close) is the only way to the help, as in the other tabs.
-    -- custom.125: the window grows once (height only) so that everything shows without scrolling
     local extra = ImGui.GetCursorPosY(ctx) + FS * 0.6 - childh
     if extra > 1 and not E.settings_grown and not E.docked and E.win_w then
       E.settings_grown = true
@@ -5786,15 +5905,15 @@ local function rt_draw_settings_tab(ctx, FS)
       end
       if target > E.win_h + 1 then E.grow_to = { E.win_w, target } end
     end
-    ImGui.EndChild(ctx) -- only when BeginChild returned true (as rt_draw_preview)
+    ImGui.EndChild(ctx)
   end
-  ImGui.Spacing(ctx) -- custom.154: Help and Close, as in the other tabs
+  ImGui.Spacing(ctx)
   local hx = ImGui.GetCursorPosX(ctx)
   ImGui.Dummy(ctx, 1, 1)
   rt_footer_close(ctx, FS, hx, availw)
 end
 
------------------------------------------------------------- Select / Update (custom.118)
+------------------------------------------------------------ Select / Update
 -- Select: the tag's tracks become the track selection of the project (nothing else selected)
 function tag_select_tracks(b)
   local first = true
@@ -5804,13 +5923,13 @@ function tag_select_tracks(b)
       else reaper.SetTrackSelected(tr, true) end
     end
   end
-  if first then -- no track: just unselect everything
+  if first then
     for i = reaper.CountSelectedTracks(0) - 1, 0, -1 do
       reaper.SetTrackSelected(reaper.GetSelectedTrack(0, i), false)
     end
   end
   reaper.UpdateArrange()
-  tag_scroll_to_first_track(b) -- custom.120: bring the first selected track to the top
+  tag_scroll_to_first_track(b)
 end
 
 -- Update (selection tags): the selected tracks become the tag's tracks
@@ -5818,199 +5937,112 @@ function tag_update_from_selection(b)
   local n = reaper.CountSelectedTracks(0)
   if n == 0 then return end
   tt_undo_push("update tag " .. (b.lbl or ""))
-  b.tracks, b.track_guids, b.tooltip_text = {}, {}, ""
+  b.tracks, b.track_guids = {}, {}
   for i = 0, n - 1 do
     local tr = reaper.GetSelectedTrack(0, i)
     b.tracks[#b.tracks + 1] = tr
     b.track_guids[#b.track_guids + 1] = reaper.GetTrackGUID(tr)
-    local _, nm = reaper.GetTrackName(tr)
-    b.tooltip_text = b.tooltip_text .. nm .. "\n"
   end
   b:set_color_to_track_color()
   update_visibility()
   store_btns()
 end
 
------------------------------------------------------------- selection / folder tags tabs (custom.117)
-local function tt_tags_of_kind(kind)
-  local list = {}
-  for _, b in ipairs(GUI.visual_order or {}) do
-    if b.type == kind and not b.removed then list[#list + 1] = b end
-  end
-  -- hidden tags are not in the bar's display list: add them at the end
-  local src = kind == "folder parent" and GUI.elements.buttons.folder_type or GUI.elements.buttons.selection_type
-  local seen = {}
-  for _, b in ipairs(list) do seen[b] = true end
-  for _, b in ipairs(src or {}) do
-    if b.type == kind and not b.removed and not seen[b] then list[#list + 1] = b end
-  end
-  return list
-end
-
-local function tt_track_names(b, maxn)
-  local names = {}
-  for i, tr in ipairs(b.tracks or {}) do
-    if i > maxn then names[#names + 1] = "..."; break end
-    if reaper.ValidatePtr(tr, "MediaTrack*") then
-      local _, nm = reaper.GetTrackName(tr)
-      names[#names + 1] = nm
-    end
-  end
-  return table.concat(names, ", ")
-end
-
-local function tt_tag_changed(b, relabel)
-  if relabel then
-    b.lbl_w, b.lbl_h = gfx.measurestr(b.lbl)
-    b:update_lbl_size()
-    b:update_w_by_lbl_w()
-  end
-  b:set_color_to_track_color()
-  update_button_positions()
-  store_btns()
-end
-
-local function rt_draw_kind_tab(ctx, FS, kind)
+------------------------------------------------------------ Tags tab
+-- Every tag of the bar (rule, selection, folder) and the separators, in the bar order
+local function rt_draw_tags_tab(ctx, FS, all)
   local E = RuleEditor
-  local list = tt_tags_of_kind(kind)
-  local availw, availh = ImGui.GetContentRegionAvail(ctx)
-  local footh = ImGui.GetFrameHeightWithSpacing(ctx) + FS * 0.5
-  if #list == 0 then footh = footh + ImGui.GetTextLineHeightWithSpacing(ctx) end -- custom.122: the "No ... tag yet." line
-  local flags = theme.table_border_flags() | ImGui.TableFlags_RowBg | ImGui.TableFlags_ScrollY
-              | ImGui.TableFlags_SizingStretchProp
-  local FIX, STRETCH = ImGui.TableColumnFlags_WidthFixed, ImGui.TableColumnFlags_WidthStretch
-  rt_need_height(ctx, FS * 8 + footh) -- custom.153
-  if ImGui.BeginTable(ctx, "tags_" .. kind, 7, flags, 0, math.max(FS * 8, availh - footh)) then
-    rt_push_rows(ctx, FS) -- custom.153
-    ImGui.TableSetupColumn(ctx, "#", FIX, FS * 1.8)
-    ImGui.TableSetupColumn(ctx, "Visible", FIX, FS * 5.2)
-    ImGui.TableSetupColumn(ctx, "Name", STRETCH, 1.0)
-    ImGui.TableSetupColumn(ctx, "Colour", FIX, FS * 5.5)
-    ImGui.TableSetupColumn(ctx, kind == "folder parent" and "Folder track and tracks" or "Tracks", STRETCH, 2.2)
-    ImGui.TableSetupColumn(ctx, "Hits", FIX, FS * 3.5)
-    ImGui.TableSetupColumn(ctx, "##actions", FIX, kind == "selection" and FS * 8.5 or FS * 4.2) -- custom.118
-    ImGui.TableSetupScrollFreeze(ctx, 0, 1)
-    local allv = rt_headers_row_vis(ctx, 7, { [0] = true, [3] = true, [5] = true }, 1, rt_vis_state(list))
-    if allv ~= nil and #list > 0 then -- custom.122: show / hide every tag of this tab
-      tt_undo_push(allv and "show all tags" or "hide all tags")
-      for _, b in ipairs(list) do
-        b.visible = allv
-        if not allv then b.toggle_state, b.excluded, b.required = false, false, false end
-        b:set_color_to_track_color()
-      end
-      update_button_positions()
-      store_btns()
-      update_visibility()
-    end
-    for i, b in ipairs(list) do
-      ImGui.PushID(ctx, b.id or tostring(i))
-      ImGui.TableNextRow(ctx)
-      ImGui.TableSetColumnIndex(ctx, 0)
-      theme.center_text(tostring(i))
-      ImGui.Text(ctx, tostring(i))
-      if ImGui.IsItemHovered(ctx) then
-        ImGui.SetTooltip(ctx, "The order is set in the tag bar (Ctrl+Alt+drag).")
-      end
-      -- Visible
-      ImGui.TableSetColumnIndex(ctx, 1)
-      local rvv, vis = theme.checkbox("##vis", b.visible ~= false, true)
-      if rvv then
-        tt_undo_push(vis and "show tag" or "hide tag")
-        b.visible = vis
-        if not vis then b.toggle_state, b.excluded, b.required = false, false, false end
-        tt_tag_changed(b)
-        update_visibility()
-      end
-      if ImGui.IsItemHovered(ctx) then
-        ImGui.SetTooltip(ctx, "Show this tag in the bar.\nUnticked: hidden (and switched off), not removed.")
-      end
-      -- Name
-      ImGui.TableSetColumnIndex(ctx, 2)
-      ImGui.SetNextItemWidth(ctx, -1)
-      local rvn, name = ImGui.InputText(ctx, "##name", b.lbl or "")
-      if ImGui.IsItemActivated(ctx) then tt_undo_push("rename tag"); RuleEditor.name_before = b.lbl end
-      if rvn and name ~= "" then b.lbl = name; tt_tag_changed(b, true) end
-      if ImGui.IsItemDeactivated(ctx) and tt_name_taken(b.lbl, b) then -- custom.150: duplicate refused
-        RuleEditor.name_warn = { txt = "\"" .. b.lbl .. "\" is already the name of another tag.",
-                                 t0 = reaper.time_precise() }
-        b.lbl = tt_unique_name(RuleEditor.name_before or "Tag", b)
-        tt_tag_changed(b, true)
-      end
-      -- Colour
-      ImGui.TableSetColumnIndex(ctx, 3)
-      local col = b.custom_color or (((floor((b.r or 0.5) * 255)) << 16) | ((floor((b.g or 0.5) * 255)) << 8)
-                                      | floor((b.b or 0.5) * 255))
-      local rvc, ncol = ImGui.ColorEdit3(ctx, "##col", col,
-                          ImGui.ColorEditFlags_NoInputs | ImGui.ColorEditFlags_NoLabel)
-      if ImGui.IsItemActivated(ctx) then tt_undo_push("tag colour") end
-      if rvc then b.custom_color = ncol & 0xFFFFFF; tt_tag_changed(b) end
-      ImGui.SameLine(ctx)
-      if b.custom_color then
-        if ImGui.SmallButton(ctx, "x") then
-          tt_undo_push("tag colour")
-          b.custom_color = nil
-          tt_tag_changed(b)
-        end
-        if ImGui.IsItemHovered(ctx) then ImGui.SetTooltip(ctx, "Back to the track colour") end
-      else
-        ImGui.TextColored(ctx, rt_rgba(RT_COL_DIM), "track")
-      end
-      -- Tracks
-      ImGui.TableSetColumnIndex(ctx, 4)
-      local names = tt_track_names(b, 12)
-      ImGui.Text(ctx, names)
-      if ImGui.IsItemHovered(ctx) and names ~= "" then ImGui.SetTooltip(ctx, tt_track_names(b, 60)) end
-      -- Hits
-      ImGui.TableSetColumnIndex(ctx, 5)
-      local n = 0
-      for _, tr in ipairs(b.tracks or {}) do if reaper.ValidatePtr(tr, "MediaTrack*") then n = n + 1 end end
-      theme.center_text(tostring(n))
-      ImGui.Text(ctx, tostring(n))
-      -- custom.118: Select (and Update for selection tags)
-      ImGui.TableSetColumnIndex(ctx, 6)
-      if ImGui.SmallButton(ctx, "Select") then tag_select_tracks(b) end
-      if ImGui.IsItemHovered(ctx) then ImGui.SetTooltip(ctx, "Select this tag's tracks in the project") end
-      if kind == "selection" then
-        ImGui.SameLine(ctx)
-        ImGui.BeginDisabled(ctx, reaper.CountSelectedTracks(0) == 0)
-        if ImGui.SmallButton(ctx, "Update") then tag_update_from_selection(b) end
-        ImGui.EndDisabled(ctx)
-        if ImGui.IsItemHovered(ctx, ImGui.HoveredFlags_AllowWhenDisabled) then
-          ImGui.SetTooltip(ctx, "Replace this tag's tracks by the tracks selected in the project")
-        end
-      end
-      ImGui.PopID(ctx)
-    end
-    rt_pop_rows(ctx) -- custom.153
-    ImGui.EndTable(ctx)
+  all = all or tt_all_rows()
+  local flt = rt_filter_get()
+  local count = { rule = 0, selection = 0, ["folder parent"] = 0 }
+  for _, b in ipairs(all) do
+    if count[b.type] then count[b.type] = count[b.type] + 1 end
   end
-  if #list == 0 then
-    ImGui.TextColored(ctx, rt_rgba(RT_COL_DIM), kind == "folder parent"
-      and "No folder tag yet."
-      or "No selection tag yet -- select tracks first.")
+  local complete = true
+  for k, n in pairs(count) do
+    if n > 0 and not flt[k] then complete = false end
+  end
+  local rows, nums, n = {}, {}, 0
+  for _, b in ipairs(all) do
+    if b.type == "separator" then
+      if complete then rows[#rows + 1] = b end
+    else
+      n = n + 1
+      nums[b] = n
+      if flt[b.type] then rows[#rows + 1] = b end
+    end
+  end
+  E.last_rows = rows
+  if E.multi then
+    local shown = {}
+    for _, b in ipairs(rows) do shown[b.id] = true end
+    for id in pairs(E.multi) do
+      if not shown[id] then E.multi[id] = nil end
+    end
+  end
+  local results = {}
+  for _, b in ipairs(rows) do
+    if b.type == "rule" then
+      RuleTags.refresh_if_needed(b)
+      results[b] = { tracks = b.tracks or {}, timed_out = b.match_timed_out, err = b.match_err,
+                     errpos = b.match_errpos }
+    end
+  end
+
+  ImGui.AlignTextToFramePadding(ctx)
+  ImGui.Text(ctx, "Show in this list:")
+  for _, kd in ipairs(RT_LIST_KINDS) do
+    ImGui.SameLine(ctx, 0, FS)
+    local rv, v = rt_small_checkbox(ctx, FS, kd[2] .. " (" .. count[kd[1]] .. ")##flt_" .. kd[3], flt[kd[1]] and true or false)
+    if rv then flt[kd[1]] = v; rt_filter_save() end
+  end
+  rt_need_row(ctx)
+  local can_move, why = false, nil
+  if main_menu.button_ordering ~= 3 then
+    why = "Moving rows needs manual sorting (Settings > Behaviour)"
+  elseif not complete then
+    why = "Show every kind of tag (Show in this list) to move rows"
+  else
+    can_move = #rows > 1
+  end
+  if not complete then
+    ImGui.SameLine(ctx, 0, FS * 1.5)
+    ImGui.TextColored(ctx, rt_rgba(RT_COL_DIM), "Some tags are left out: rows can't be moved")
+  end
+
+  local availw, availh = ImGui.GetContentRegionAvail(ctx)
+  local _, pady = ImGui.GetStyleVar(ctx, ImGui.StyleVar_WindowPadding)
+  local bottom = math.floor((E.tester_top or FS * 6) + 2 * ImGui.GetTextLineHeightWithSpacing(ctx) + pady + 0.5)
+  local barh = ImGui.GetFrameHeight(ctx) + FS * 0.9
+  local noteh = #all == 0 and ImGui.GetTextLineHeightWithSpacing(ctx) or 0
+  local tableh = availh - bottom - barh - FS * 0.6 - noteh
+  rt_need_height(ctx, FS * 6 + bottom + barh + FS * 0.6 + noteh)
+
+  local pending = rt_draw_tags_table(ctx, FS, math.max(tableh, FS * 6), rows, nums, results, can_move, why)
+  if #all == 0 then
+    ImGui.TextColored(ctx, rt_rgba(RT_COL_DIM), "No tag yet -- click + Rule tag, + Selection tag or + Folder tags.")
   end
   ImGui.Spacing(ctx)
-  local startx = ImGui.GetCursorPosX(ctx)
-  if kind == "selection" then
-    ImGui.BeginDisabled(ctx, reaper.CountSelectedTracks(0) == 0)
-    if theme.button("+ from track selection") then create_button_from_selection() end
-    ImGui.EndDisabled(ctx)
-  else
-    if theme.button("+ from folder tracks") then
-      local nmiss = count_missing_folder_tags()
-      if nmiss == 0 then
-        reaper.ShowMessageBox("Every folder track already has its tag: nothing to create.", "Lolol Track Tags", 0)
-      elseif reaper.ShowMessageBox(("Warning: %d tag%s will be created (one per folder track without a tag).\n\nContinue?")
-               :format(nmiss, nmiss > 1 and "s" or ""), "Lolol Track Tags", 1) == 1 then
-        tt_undo_push(("create %d folder tag%s"):format(nmiss, nmiss > 1 and "s" or ""))
-        create_buttons_from_folder_parents(false)
+  local pa = rt_action_bar(ctx, FS, rows)
+  if pa then pending = pa end
+  ImGui.Spacing(ctx)
+  rt_draw_tester(ctx, FS, availw, bottom)
+
+  if ImGui.IsWindowFocused(ctx, ImGui.FocusedFlags_RootAndChildWindows) and not ImGui.IsAnyItemActive(ctx)
+     and not ImGui.IsPopupOpen(ctx, "", ImGui.PopupFlags_AnyPopupId) then
+    if ImGui.IsKeyPressed(ctx, ImGui.Key_Escape) then E.multi = {} end
+    if ImGui.IsKeyPressed(ctx, ImGui.Key_Delete) then
+      local sel = {}
+      for _, b in ipairs(rows) do
+        if E.multi and E.multi[b.id] then sel[#sel + 1] = b end
       end
+      if #sel > 0 then pending = { op = "del", list = sel } end
     end
   end
-  rt_footer_close(ctx, FS, startx, availw)
+  rt_apply_pending(pending)
 end
 
------------------------------------------------------------- syntax tab (custom.125)
+------------------------------------------------------------ syntax tab
 local RT_SYNTAX = {
   { "Search box (tag bar)", "Type in the search box at the top of the tag bar.", {
     { "basse", "tracks whose name contains \"basse\" (upper / lower case ignored)" },
@@ -6059,7 +6091,7 @@ local function rt_draw_syntax_tab(ctx, FS)
   local availw = ImGui.GetContentRegionAvail(ctx)
   local footh = ImGui.GetFrameHeightWithSpacing(ctx) + FS * 0.5
   local _, availh = ImGui.GetContentRegionAvail(ctx)
-  rt_need_height(ctx, FS * 10 + footh) -- custom.153
+  rt_need_height(ctx, FS * 10 + footh)
   if ImGui.BeginChild(ctx, "syntax_body", 0, math.max(FS * 10, availh - footh)) then
     for si, sec in ipairs(RT_SYNTAX) do
       theme.section(sec[1], si > 1)
@@ -6070,7 +6102,7 @@ local function rt_draw_syntax_tab(ctx, FS)
         for _, row in ipairs(sec[3]) do
           ImGui.TableNextRow(ctx)
           ImGui.TableSetColumnIndex(ctx, 0)
-          ImGui.Text(ctx, row[1]) -- custom.144: normal text colour (was the warning gold)
+          ImGui.Text(ctx, row[1])
           ImGui.TableSetColumnIndex(ctx, 1)
           ImGui.TextWrapped(ctx, row[2])
         end
@@ -6085,22 +6117,30 @@ local function rt_draw_syntax_tab(ctx, FS)
   rt_footer_close(ctx, FS, startx, availw)
 end
 
------------------------------------------------------------- overview tab (custom.151)
--- Every track of the project and the tags it belongs to; untagged tracks shown in orange.
--- The list is rebuilt at most twice a second (or at once when the filter changes).
+------------------------------------------------------------ overview tab
 local RT_COL_UNTAGGED = 0xE68C5A
+local rt_type_image
+
+local RT_OV_KINDS = { { "rule", "Rules", "rules" }, { "selection", "Selection", "selection" },
+                      { "folder parent", "Folder", "folder" } }
 local function rt_overview_rows()
   local E = RuleEditor
   local now = reaper.time_precise()
   if E.ov_rows and now - (E.ov_time or 0) < 0.5 then return E.ov_rows, E.ov_ntag end
+  for _, b in ipairs(GUI.elements.buttons.selection_type or {}) do
+    if b.type == "rule" and not b.removed then RuleTags.refresh_if_needed(b) end
+  end
   local member = {}
   for _, list in pairs(GUI.elements.buttons) do
     for _, b in ipairs(list) do
       if b.type ~= "separator" and not b.removed then
+        local name = b.visible == false and ("(" .. (b.lbl or "") .. ")") or (b.lbl or "")
         for _, tr in ipairs(b.tracks or {}) do
           local t = member[tr]
           if not t then t = {}; member[tr] = t end
-          t[#t + 1] = b.lbl or ""
+          local k = t[b.type]
+          if not k then k = {}; t[b.type] = k end
+          k[#k + 1] = name
         end
       end
     end
@@ -6109,18 +6149,45 @@ local function rt_overview_rows()
   for i = 0, reaper.CountTracks(0) - 1 do
     local tr = reaper.GetTrack(0, i)
     local _, name = reaper.GetSetMediaTrackInfo_String(tr, "P_NAME", "", false)
-    local tags = member[tr] or {}
-    if #tags > 0 then ntag = ntag + 1 end
+    local m = member[tr] or {}
+    local cols, n = {}, 0
+    for j, kd in ipairs(RT_OV_KINDS) do
+      local l = m[kd[1]] or {}
+      cols[j] = table.concat(l, ", ")
+      n = n + #l
+    end
+    if n > 0 then ntag = ntag + 1 end
     local c = reaper.GetTrackColor(tr)
     local rgb
     if c ~= 0 then
       local r, g, b = reaper.ColorFromNative(c)
       rgb = (r << 16) | (g << 8) | b
     end
-    rows[#rows + 1] = { tr = tr, n = i + 1, name = name, rgb = rgb, tags = table.concat(tags, ", "), ntags = #tags }
+    rows[#rows + 1] = { tr = tr, n = i + 1, name = name, rgb = rgb, cols = cols, ntags = n }
   end
   E.ov_rows, E.ov_ntag, E.ov_time = rows, ntag, now
   return rows, ntag
+end
+
+local function rt_overview_headers(ctx)
+  if theme.HEADER_FOLLOWS_TAB then ImGui.PushStyleColor(ctx, ImGui.Col_TableHeaderBg, theme.tab_selected_color()) end
+  ImGui.TableNextRow(ctx, ImGui.TableRowFlags_Headers)
+  for c = 0, 5 do
+    if ImGui.TableSetColumnIndex(ctx, c) then
+      local name = ImGui.TableGetColumnName(ctx, c) or ""
+      local kd = RT_OV_KINDS[c - 2]
+      local img = kd and rt_type_image and rt_type_image(ctx, kd[3])
+      if img then
+        local sz = ImGui.GetTextLineHeight(ctx)
+        ImGui.Image(ctx, img, sz, sz)
+        ImGui.SameLine(ctx)
+      elseif c == 0 or c == 2 then
+        theme.center_text(name)
+      end
+      ImGui.TableHeader(ctx, name)
+    end
+  end
+  if theme.HEADER_FOLLOWS_TAB then ImGui.PopStyleColor(ctx) end
 end
 
 local function rt_draw_overview_tab(ctx, FS)
@@ -6132,35 +6199,36 @@ local function rt_draw_overview_tab(ctx, FS)
   ImGui.SameLine(ctx)
   ImGui.TextColored(ctx, rt_rgba(RT_COL_UNTAGGED), string.format("%d untagged", total - ntag))
   ImGui.SameLine(ctx, 0, FS * 2)
-  local rv, v = rt_small_checkbox(ctx, FS, "Untagged only", E.ov_untagged == true) -- custom.154
+  local rv, v = rt_small_checkbox(ctx, FS, "Untagged only", E.ov_untagged == true)
   if rv then E.ov_untagged = v end
   ImGui.SameLine(ctx, 0, FS * 2)
   ImGui.SetNextItemWidth(ctx, FS * 14)
   local rvf, f = ImGui.InputTextWithHint(ctx, "##ovfilter", "filter by name...", E.ov_filter or "")
   if rvf then E.ov_filter = f end
-  rt_need_row(ctx) -- custom.153
+  rt_need_row(ctx)
   local flt = (E.ov_filter or ""):lower()
 
   local footh = ImGui.GetFrameHeightWithSpacing(ctx) + FS * 0.5
   local _, availh = ImGui.GetContentRegionAvail(ctx)
   local flags = theme.table_border_flags() | ImGui.TableFlags_RowBg | ImGui.TableFlags_ScrollY
-  rt_need_height(ctx, FS * 6 + footh) -- custom.153
-  if ImGui.BeginTable(ctx, "overview", 4, flags, 0, math.max(FS * 6, availh - footh)) then
-    rt_push_rows(ctx, FS) -- custom.153
-    local FIX = ImGui.TableColumnFlags_WidthFixed
+  rt_need_height(ctx, FS * 6 + footh)
+  if ImGui.BeginTable(ctx, "overview3", 6, flags, 0, math.max(FS * 6, availh - footh)) then
+    rt_push_rows(ctx, FS)
+    local FIX, STRETCH = ImGui.TableColumnFlags_WidthFixed, ImGui.TableColumnFlags_WidthStretch
     ImGui.TableSetupScrollFreeze(ctx, 0, 1)
     ImGui.TableSetupColumn(ctx, "#", FIX, FS * 3)
-    ImGui.TableSetupColumn(ctx, "Track", FIX, FS * 14)
+    ImGui.TableSetupColumn(ctx, "Track", FIX, FS * 13)
     ImGui.TableSetupColumn(ctx, "Colour", FIX, FS * 4)
-    ImGui.TableSetupColumn(ctx, "Tags", ImGui.TableColumnFlags_WidthStretch, 1.0)
-    theme.headers_row(4, { [0] = true, [2] = true })
+    ImGui.TableSetupColumn(ctx, "Rules", STRETCH, 1.0)
+    ImGui.TableSetupColumn(ctx, "Selection", STRETCH, 1.0)
+    ImGui.TableSetupColumn(ctx, "Folder", STRETCH, 1.0)
+    rt_overview_headers(ctx)
     for _, r in ipairs(rows) do
       if (not E.ov_untagged or r.ntags == 0) and (flt == "" or r.name:lower():find(flt, 1, true)) then
         ImGui.TableNextRow(ctx)
         ImGui.TableSetColumnIndex(ctx, 0)
         local sel = reaper.IsTrackSelected(r.tr)
         if ImGui.Selectable(ctx, tostring(r.n) .. "##ov" .. r.n, sel, ImGui.SelectableFlags_SpanAllColumns) then
-          -- select this track only and bring it into view
           reaper.SetOnlyTrackSelected(r.tr)
           scroll_to_track(r.tr)
           reaper.UpdateArrange()
@@ -6174,15 +6242,24 @@ local function rt_draw_overview_tab(ctx, FS)
           ImGui.DrawList_AddRectFilled(ImGui.GetWindowDrawList(ctx), x + FS * 0.4, y + h * 0.15,
                                        x + FS * 2.4, y + h * 0.85, rt_rgba(r.rgb))
         end
-        ImGui.TableSetColumnIndex(ctx, 3)
-        if r.ntags > 0 then
-          ImGui.Text(ctx, r.tags)
-        else
+        if r.ntags == 0 then
+          ImGui.TableSetColumnIndex(ctx, 3)
           ImGui.TextColored(ctx, rt_rgba(RT_COL_UNTAGGED), "(no tag)")
+        else
+          for j = 1, 3 do
+            local txt = r.cols[j]
+            if txt ~= "" then
+              ImGui.TableSetColumnIndex(ctx, 2 + j)
+              ImGui.Text(ctx, txt)
+              if ImGui.IsItemHovered(ctx) and ImGui.CalcTextSize(ctx, txt) > ImGui.GetContentRegionAvail(ctx) then
+                ImGui.SetTooltip(ctx, (txt:gsub(", ", "\n")))
+              end
+            end
+          end
         end
       end
     end
-    rt_pop_rows(ctx) -- custom.153
+    rt_pop_rows(ctx)
     ImGui.EndTable(ctx)
   end
   ImGui.Spacing(ctx)
@@ -6191,25 +6268,20 @@ local function rt_draw_overview_tab(ctx, FS)
   rt_footer_close(ctx, FS, startx, availw)
 end
 
------------------------------------------------------------- tabs (custom.111)
--- custom.121: one line under the tabs that says what this kind of tag is
+------------------------------------------------------------ tabs
 local RT_TAB_INFO = {
-  rules     = "Rule tags find their tracks automatically from rules (name, FX, instrument...) and stay up to date.",
-  selection = "Selection tags keep the tracks you chose. Update replaces them with the current selection.",
   overview  = "Every track of the project and the tags it belongs to. Click a row to select the track.",
-  syntax    = "How to write a search (search box of the tag bar) and a rule pattern (Rule tags tab).",
-  folder    = "Folder tags are built automatically from your folder tracks (+ from folder tracks finds them all) and follow what goes in or out of each folder.",
+  syntax    = "How to write a search (search box of the tag bar) and a rule pattern (Tags tab).",
 }
-local RT_TAB_KIND = { rules = "rule", selection = "selection", folder = "folder parent" }
 
 local RT_TAB_PNG = { rules = "tt_type_rule.png", selection = "tt_type_selection.png", folder = "tt_type_folder.png" }
 
--- custom.130: smooth PNG icons (resources) in the tags window; loaded once per window context
-local function rt_type_image(ctx, key)
+-- Smooth PNG icons (resources) in the tags window
+function rt_type_image(ctx, key)
   local E = RuleEditor
   if E.type_img_ctx ~= ctx then E.type_imgs, E.type_img_ctx = {}, ctx end
   local img = E.type_imgs[key]
-  if img and not ImGui.ValidatePtr(img, "ImGui_Image*") then img = nil end -- custom.147: freed
+  if img and not ImGui.ValidatePtr(img, "ImGui_Image*") then img = nil end
   if img == nil then
     img = false
     local f = RT_TAB_PNG[key]
@@ -6224,52 +6296,21 @@ local function rt_type_image(ctx, key)
 end
 
 local function rt_tab_info(ctx, key)
-  -- custom.129: the icon of this kind of tag before the line (custom.130: PNG when available)
-  local img = rt_type_image(ctx, key)
-  local shapes = TAG_TYPE_ICONS[RT_TAB_KIND[key] or ""]
-  if img then
-    local sz = ImGui.GetTextLineHeight(ctx)
-    ImGui.Image(ctx, img, sz, sz)
-    ImGui.SameLine(ctx)
-  elseif shapes then
-    local sz = ImGui.GetTextLineHeight(ctx)
-    local x, y = ImGui.GetCursorScreenPos(ctx)
-    local dl, u, cy = ImGui.GetWindowDrawList(ctx), sz / 10, y + sz * 0.5
-    local col = rt_rgba(RT_COL_DIM)
-    for _, sh in ipairs(shapes) do
-      if sh[1] == "rect" then
-        ImGui.DrawList_AddRectFilled(dl, x + sh[2] * u, cy + sh[3] * u, x + sh[4] * u, cy + sh[5] * u, col)
-      elseif sh[1] == "tri" then
-        ImGui.DrawList_AddTriangleFilled(dl, x + sh[2] * u, cy + sh[3] * u, x + sh[4] * u, cy + sh[5] * u,
-                                         x + sh[6] * u, cy + sh[7] * u, col)
-      else
-        ImGui.DrawList_AddQuadFilled(dl, x + sh[2] * u, cy + sh[3] * u, x + sh[4] * u, cy + sh[5] * u,
-                                     x + sh[6] * u, cy + sh[7] * u, x + sh[8] * u, cy + sh[9] * u, col)
-      end
-    end
-    ImGui.Dummy(ctx, sz, sz)
-    ImGui.SameLine(ctx)
-  end
   ImGui.TextColored(ctx, rt_rgba(RT_COL_DIM), RT_TAB_INFO[key])
-  local w = RuleEditor.name_warn -- custom.150
-  if w then
-    if reaper.time_precise() - w.t0 < 4 then
-      ImGui.SameLine(ctx)
-      ImGui.TextColored(ctx, rt_rgba(RT_COL_ERR), "  " .. w.txt)
-    else
-      RuleEditor.name_warn = nil
-    end
-  end
 end
 
 local function rt_draw(ctx, FS)
   local E = RuleEditor
   local req = E.tab_request
   E.tab_request = nil
-  -- custom.153: the window is at least as wide as the tab names (they were cut when narrower)
+  if req == "rules" or req == "selection" or req == "folder" then req = "tags" end
+  local all = tt_all_rows()
+  local ntags = 0
+  for _, b in ipairs(all) do
+    if b.type ~= "separator" then ntags = ntags + 1 end
+  end
   do
-    local labels = { "Rule tags (" .. #rt_rules() .. ")", "Selection tags (" .. #tt_tags_of_kind("selection") .. ")",
-                     "Folder tags (" .. #tt_tags_of_kind("folder parent") .. ")", "Overview", "Settings", "Syntax" }
+    local labels = { "Tags (" .. ntags .. ")", "Overview", "Settings", "Syntax" }
     local fpx = ImGui.GetStyleVar(ctx, ImGui.StyleVar_FramePadding)
     local isx = ImGui.GetStyleVar(ctx, ImGui.StyleVar_ItemInnerSpacing)
     local padx = ImGui.GetStyleVar(ctx, ImGui.StyleVar_WindowPadding)
@@ -6278,31 +6319,14 @@ local function rt_draw(ctx, FS)
     rt_need(w, nil)
   end
   if ImGui.BeginTabBar(ctx, "tt_tabs") then
-    local fl = (req == "rules") and ImGui.TabItemFlags_SetSelected or ImGui.TabItemFlags_None
-    if ImGui.BeginTabItem(ctx, "Rule tags (" .. #rt_rules() .. ")###rules", nil, fl) then
-      rt_remember_tab("rules")
-      rt_tab_info(ctx, "rules")
-      rt_draw_rules_tab(ctx, FS)
-      ImGui.EndTabItem(ctx)
-    end
-    -- custom.117: selection and folder tags
-    local nsel, nfold = #tt_tags_of_kind("selection"), #tt_tags_of_kind("folder parent")
-    fl = (req == "selection") and ImGui.TabItemFlags_SetSelected or ImGui.TabItemFlags_None
-    if ImGui.BeginTabItem(ctx, "Selection tags (" .. nsel .. ")###selection", nil, fl) then
-      rt_remember_tab("selection")
-      rt_tab_info(ctx, "selection")
-      rt_draw_kind_tab(ctx, FS, "selection")
-      ImGui.EndTabItem(ctx)
-    end
-    fl = (req == "folder") and ImGui.TabItemFlags_SetSelected or ImGui.TabItemFlags_None
-    if ImGui.BeginTabItem(ctx, "Folder tags (" .. nfold .. ")###folder", nil, fl) then
-      rt_remember_tab("folder")
-      rt_tab_info(ctx, "folder")
-      rt_draw_kind_tab(ctx, FS, "folder parent")
+    local fl = (req == "tags") and ImGui.TabItemFlags_SetSelected or ImGui.TabItemFlags_None
+    if ImGui.BeginTabItem(ctx, "Tags (" .. ntags .. ")###tags", nil, fl) then
+      rt_remember_tab("tags")
+      rt_draw_tags_tab(ctx, FS, all)
       ImGui.EndTabItem(ctx)
     end
     fl = (req == "overview") and ImGui.TabItemFlags_SetSelected or ImGui.TabItemFlags_None
-    if ImGui.BeginTabItem(ctx, "Overview###overview", nil, fl) then -- custom.151
+    if ImGui.BeginTabItem(ctx, "Overview###overview", nil, fl) then
       rt_remember_tab("overview")
       rt_tab_info(ctx, "overview")
       rt_draw_overview_tab(ctx, FS)
@@ -6315,7 +6339,7 @@ local function rt_draw(ctx, FS)
       ImGui.EndTabItem(ctx)
     end
     fl = (req == "syntax") and ImGui.TabItemFlags_SetSelected or ImGui.TabItemFlags_None
-    if ImGui.BeginTabItem(ctx, "Syntax###syntax", nil, fl) then -- custom.125
+    if ImGui.BeginTabItem(ctx, "Syntax###syntax", nil, fl) then
       rt_remember_tab("syntax")
       rt_tab_info(ctx, "syntax")
       rt_draw_syntax_tab(ctx, FS)
@@ -6325,9 +6349,7 @@ local function rt_draw(ctx, FS)
   end
 end
 
------------------------------------------------------------- help window (custom.153)
--- Its own window, like the help of Lolol_Startup Actions: an Open PDF button, then the text of
--- docs/Lolol_Track Tags help.md shown with titled sections, bullets and tables (custom.155).
+------------------------------------------------------------ help window
 local function rt_md_plain(t)
   t = t:gsub("%[([^%]]*)%]%(([^%)]*)%)", "%1"):gsub("%*%*(.-)%*%*", "%1"):gsub("`(.-)`", "%1"):gsub("\\_", "_")
   t = t:gsub("^%*(.-)%*$", "%1"):gsub("([%s%(])%*([^%*]-)%*", "%1%2")
@@ -6369,14 +6391,14 @@ local function rt_draw_help_content(ctx, FS)
         ImGui.SeparatorText(ctx, rt_md_plain(h))
       elseif line:match("^%s*%-%-%-+%s*$") then
         ImGui.Separator(ctx)
-      elseif line:match("^%s*>") then -- custom.155: quoted note
+      elseif line:match("^%s*>") then
         ImGui.Indent(ctx, indent)
         ImGui.PushStyleColor(ctx, ImGui.Col_Text, rt_rgba(RT_COL_DIM))
         ImGui.TextWrapped(ctx, rt_md_plain((line:gsub("^%s*>%s?", ""))))
         ImGui.PopStyleColor(ctx)
         ImGui.Unindent(ctx, indent)
       elseif line:match("^%s*|") then
-        if not line:match("^%s*|[%s%-:|]+|%s*$") then -- not the |---| line
+        if not line:match("^%s*|[%s%-:|]+|%s*$") then
           local cells = {}
           for cell in line:gmatch("|([^|]*)") do
             local c = cell:gsub("^%s+", ""):gsub("%s+$", "")
@@ -6404,8 +6426,6 @@ local function rt_draw_help_content(ctx, FS)
   end
 end
 
--- custom.155: version shown in the Help window, read once from the "@version" line of this file
--- (so the help files never need a version number)
 local tt_header_version = nil
 local function rt_header_version()
   if tt_header_version then return tt_header_version end
@@ -6436,7 +6456,7 @@ local function rt_draw_help_window(ctx, FS)
       ImGui.BeginDisabled(ctx, not reaper.file_exists(pdf))
       if theme.button("Open PDF") then open_documentation() end
       ImGui.EndDisabled(ctx)
-      ImGui.SameLine(ctx, 0, FS) -- custom.155
+      ImGui.SameLine(ctx, 0, FS)
       ImGui.AlignTextToFramePadding(ctx)
       ImGui.TextColored(ctx, rt_rgba(RT_COL_DIM), "Lolol Track Tags " .. rt_header_version())
       if ImGui.BeginChild(ctx, "help_text", 0, 0, ImGui.ChildFlags_Borders) then
@@ -6454,9 +6474,6 @@ local function rt_draw_help_window(ctx, FS)
   if not open then E.help_open = false end
 end
 
--- custom.153: position and size of the tags window kept by the script itself (ExtState), like
--- Lolol_Startup Actions, so they come back at every opening. Saved as soon as the mouse button is
--- released. When the window was docked, nothing is applied: ReaImGui puts it back in its docker.
 local function rt_geometry_before_begin(ctx, FS)
   local E = RuleEditor
   if E.geom_applied then
@@ -6478,7 +6495,7 @@ end
 local function rt_geometry_after_begin(ctx)
   local E = RuleEditor
   E.geom_frames = (E.geom_frames or 0) + 1
-  if E.geom_frames < 3 then return end -- position and docking are settled after the first frames
+  if E.geom_frames < 3 then return end
   if ImGui.IsMouseDown(ctx, ImGui.MouseButton_Left) then return end
   local cur
   if E.docked then
@@ -6497,23 +6514,22 @@ local function rt_geometry_after_begin(ctx)
   end
 end
 
--- Called once per Track Tags loop.
+-- Called once per Track Tags loop
 function rule_editor_frame()
   local E = RuleEditor
   E.just_opened = false
   if not E.open or not E.ctx then return end
-  rt_ensure_ctx() -- recreated if it was freed (a loop was skipped)
+  rt_ensure_ctx()
   local proj = reaper.EnumProjects(-1, "")
-  if proj ~= E.proj then -- other project: its own rules, a fresh undo history
-    E.proj, E.undo, E.sel_id, E.dirty_at, E.coalesce = proj, {}, nil, nil, nil
+  if proj ~= E.proj then
+    E.proj, E.sel_id, E.dirty_at, E.coalesce = proj, nil, nil, nil
   end
 
   local ctx = E.ctx
   ImGui.PushFont(ctx, E.font, RT_FONT_SIZE)
   local FS = ImGui.GetFontSize(ctx)
-  local n_pal = rt_push_reaper_palette(ctx) -- custom.144: colours of the REAPER theme
+  local n_pal = rt_push_reaper_palette(ctx)
   theme.push(FS)
-  -- custom.69: fully opaque window (ImGui's default background is slightly see-through)
   local n_opaque = 0
   for _, idx in ipairs({ ImGui.Col_WindowBg, ImGui.Col_ChildBg, ImGui.Col_PopupBg }) do
     local col = ImGui.GetStyleColor(ctx, idx)
@@ -6522,22 +6538,24 @@ function rule_editor_frame()
     n_opaque = n_opaque + 1
   end
   ImGui.SetNextWindowBgAlpha(ctx, 1.0)
-  rt_geometry_before_begin(ctx, FS) -- custom.153: kept position and size, first frame only
-  if E.grow_to then -- custom.125: Settings tab taller than the window
+  rt_geometry_before_begin(ctx, FS)
+  if E.grow_to then
     ImGui.SetNextWindowSize(ctx, E.grow_to[1], E.grow_to[2], ImGui.Cond_Always)
     E.grow_to = nil
   end
-  -- custom.153: minimum size = what the rows of the previous frame needed (see rt_need)
   ImGui.SetNextWindowSizeConstraints(ctx, math.max(FS * 30, E.need_last_w or 0),
                                      math.max(FS * 18, E.need_last_h or 0), 1e6, 1e6)
-  local visible, open = ImGui.Begin(ctx, RT_TITLE, true, ImGui.WindowFlags_NoCollapse) -- custom.111 / 153
+  local visible, open = ImGui.Begin(ctx, RT_TITLE, true, ImGui.WindowFlags_NoCollapse)
   if visible then
-    E.win_w, E.win_h = ImGui.GetWindowSize(ctx) -- custom.125
+    E.win_w, E.win_h = ImGui.GetWindowSize(ctx)
     E.win_x, E.win_y = ImGui.GetWindowPos(ctx)
     E.docked = ImGui.IsWindowDocked(ctx)
-    E.need_w, E.need_h = 0, 0 -- custom.153
-    rt_geometry_after_begin(ctx) -- custom.153
-    if ImGui.IsKeyChordPressed(ctx, ImGui.Mod_Ctrl | ImGui.Key_Z) and not rules_is_locked() then rt_undo() end
+    E.need_w, E.need_h = 0, 0
+    rt_geometry_after_begin(ctx)
+    if not ImGui.IsAnyItemActive(ctx) then
+      if ImGui.IsKeyChordPressed(ctx, ImGui.Mod_Ctrl | ImGui.Mod_Shift | ImGui.Key_Z) then tt_redo()
+      elseif ImGui.IsKeyChordPressed(ctx, ImGui.Mod_Ctrl | ImGui.Key_Z) then tt_undo() end
+    end
     local ok, err = pcall(rt_draw, ctx, FS)
     if not ok then
       if not E.draw_error_shown then
@@ -6546,13 +6564,13 @@ function rule_editor_frame()
       end
       ImGui.TextColored(ctx, 0xC2413BFF, "Drawing error: " .. tostring(err))
     end
-    E.need_last_w, E.need_last_h = E.need_w, E.need_h -- custom.153
-    ImGui.End(ctx) -- ONLY when Begin returned true
+    E.need_last_w, E.need_last_h = E.need_w, E.need_h
+    ImGui.End(ctx)
   end
-  rt_draw_help_window(ctx, FS) -- custom.153
-  ImGui.PopStyleColor(ctx, n_opaque) -- custom.69
+  rt_draw_help_window(ctx, FS)
+  ImGui.PopStyleColor(ctx, n_opaque)
   theme.pop()
-  ImGui.PopStyleColor(ctx, n_pal) -- custom.144
+  ImGui.PopStyleColor(ctx, n_pal)
   ImGui.PopFont(ctx)
 
   if E.dirty_at and reaper.time_precise() - E.dirty_at > RT_SAVE_DELAY then rt_save_now() end
@@ -6563,10 +6581,6 @@ function rule_editor_frame()
 end
 
 ------------------------------------------------------------
--- custom.27: if anything in the script fails, stop ONLY the script, cleanly:
--- unfreeze REAPER's display, restore track visibility as it was when the script
--- started, close the script window, and write the error to the console
--- (no blocking dialog). Transport and audio are never touched.
 local function on_script_error(err)
   if script.crashed then return end
   script.crashed = true
@@ -6588,46 +6602,33 @@ function mainloop()
 end
 
 function mainloop_unsafe()
-  process_pending_scroll() -- custom.63
+  process_pending_scroll()
   if handle_resize_grip() then
-    -- custom.14: the grip owns the mouse; don't move the window or open menus.
     mouse.cap = 0
   else
-  get_mouse_state() -- custom.152: picks GUI.active_element on a new press (custom.143)
+  get_mouse_state()
   if GUI.active_element then
     if GUI.active_element.type ~= "edit box" and GUI.active_element.type ~= "main frame" and GUI.edit_box_has_focus then
       GUI.edit_box_has_focus = false
       Edit_boxes:set_toggle_state(false)
-      Edit_boxes:remove_focus() -- custom.22: fully leave the search box (it stayed "focused" and broke Shift+click)
+      Edit_boxes:remove_focus()
     end
     GUI.active_element:handle_mouse_events(GUI.active_element_index)
   end
-  -- custom.17 (Linux): deferred focus return, after any context menu has closed.
   if GUI.pending_focus_arrange then
     GUI.pending_focus_arrange = false
     setCursorContext()
   end
-  end -- custom.14
-
-  local f_btns = GUI.elements.buttons.folder_type
-  local s_btns = GUI.elements.buttons.selection_type
+  end
 
   curr_proj_id, curr_proj_file_name = EnumProjects(-1, "")
   proj_change_count = GetProjectStateChangeCount(curr_proj_id)
 
-  -- if project tab has changed...
   if curr_proj_id ~= script.project_id then
-    -- call "init" to create buttons from stored state for current project (if state exists)
-    -- (last_last_proj_change_count is set to proj_change_count in "init" -function)
     exit()
     init()
-    on_track_list_change(last_action)
-  -- If project tab hasn't changed but RPP-file has changed...
+    on_track_list_change()
   elseif curr_proj_id == script.project_id and curr_proj_file_name ~= script.project_filename then
-    -- custom.28: a project was opened in the same tab (REAPER startup, File > Open,
-    -- Save As...). Before, the script quit here, so it never survived REAPER's startup.
-    -- Now it reloads the tags of the newly opened project and keeps running.
-    -- (Buttons are NOT stored here, so the new project's tags are never overwritten.)
     Tracks:restore_initial_visibility_states()
     gfx.quit()
     init()
@@ -6636,8 +6637,7 @@ function mainloop_unsafe()
   end
 
   if proj_change_count ~= last_proj_change_count then
-    if reaper.CountTracks(0) == 0 then -- New empty project probably created
-      -- custom.29: rule tags are kept (they will catch the tracks created later)
+    if reaper.CountTracks(0) == 0 then
       local keep = {}
       for _, b in ipairs(GUI.elements.buttons.selection_type or {}) do
         if b.type == "rule" and not b.removed then keep[#keep+1] = b end
@@ -6646,40 +6646,32 @@ function mainloop_unsafe()
     end
 
     local last_action = reaper.Undo_CanUndo2(0)
-    -- try to catch changes in track list
     if last_action ~= nil then
-      if last_action:lower():find("color") then
+      local la = last_action:lower()
+      if la:find("color", 1, true) then
         update_buttons_color()
-      elseif (last_action:lower():find("track") or
-        last_action:lower():find("tracks")) and not last_action:lower():find("select") then
-        on_track_list_change(last_action)
+      elseif la:find("track", 1, true) and not la:find("select", 1, true) then
+        on_track_list_change()
       end
-    else
     end
     last_proj_change_count = proj_change_count
-    -- custom.146: tags replaced behind the script's back (project template opened in the same
-    -- untitled tab, Revert...): reload them instead of writing the old ones over them
     local _, now_tags = reaper.GetProjExtState(0, TT_PROJ_SECTION, "tags")
     if TT_LAST_TAGS ~= nil and now_tags ~= TT_LAST_TAGS then
       restore_button_states(EnumProjects(-1, ""))
       update_button_positions()
     end
-    -- custom.29: rule tags follow every project change (new / renamed / moved
-    -- tracks), whatever the language of the undo point name.
-    -- custom.142: at most 4 times a second (custom.150: 2 times) (moving a fader changes the project at every frame,
-    -- and each refresh checks every track against every rule)
     GUI.rules_pending = true
   end
-  if GUI.rules_pending and reaper.time_precise() - (GUI.rules_last or 0) >= 0.5 then -- custom.150: 2 / s
+  if GUI.rules_pending and reaper.time_precise() - (GUI.rules_last or 0) >= 0.5 then
     GUI.rules_pending, GUI.rules_last = false, reaper.time_precise()
-    rule_tags_on_project_change()
+    if not rule_tags_on_project_change() then GUI.rules_pending = true end
   end
 
   if GUI.drag then
     _, GUI.x, GUI.y, GUI.w, GUI.h = gfx.dock(-1,0,0,0,0)
     local x, y, w, h = GUI.x, GUI.y, GUI.w, GUI.h
     if script.os == "OSX32" or script.os == "OSX64" then
-      y = screen_bottom-h-y-GUI.reaper_titlebar_h -- reaper's title bar height on macOS is 22 pixels?
+      y = screen_bottom-h-y-GUI.reaper_titlebar_h
     else
       y = y - GUI.reaper_titlebar_h
     end
@@ -6717,14 +6709,13 @@ function mainloop_unsafe()
 
   end
 
-  if not main_menu.show_only_tagged_tracks then -- if bypassed
+  if not main_menu.show_only_tagged_tracks then
     gfx.set(0.1,0.1,0.1,0.4)
     gfx.rect(0,0,gfx.w, gfx.h)
   end
-  draw_resize_grip() -- custom.14
+  draw_resize_grip()
 
   char = gfx.getchar()
-  -- Searchbox
   if char > 0 then
     local sb = GUI.elements.edit_boxes[1]
     if sb.toggle_state and sb.is_focused then
@@ -6732,7 +6723,6 @@ function mainloop_unsafe()
     end
   end
 
-  -- GUI is resized?
   if gfx.w ~= last_gui_w or gfx.h ~= last_gui_h then
     on_gui_resize(gfx.w, gfx.h)
     last_gui_w, last_gui_h = gfx.w, gfx.h
@@ -6745,11 +6735,9 @@ function mainloop_unsafe()
   mouse.last_y_screen = mouse.y_screen
   gfx.mouse_wheel = 0
 
-  if char == 32 and not GUI.edit_box_has_focus then reaper.Main_OnCommand(40044, 0) end -- play/stop
-  -- custom.94: no Ctrl+Z / Ctrl+Shift+Z: they are REAPER's own undo keys (and REAPER catches them
-  -- when docked). Undo / Redo of the tags are in the main menu only.
-  rule_editor_frame() -- custom.29: rule editor window (only when open)
-  if char == -1 or main_menu.quit then rules_flush() end -- custom.32
+  if char == 32 and not GUI.edit_box_has_focus then reaper.Main_OnCommand(40044, 0) end
+  rule_editor_frame()
+  if char == -1 or main_menu.quit then rules_flush() end
   if char~=-1 and not main_menu.quit then reaper.defer(mainloop) end
   gfx.update()
 end
@@ -6757,43 +6745,37 @@ end
 ------------------------------------------------------------
 function remove_obsolete_buttons()
   local removed_btns_count = 0
-  -- Remove "empty" folder_type buttons
   local t = GUI.elements.buttons.folder_type
   local j, n = 1, #t
   for index=1, n do
     local btn = t[index]
     if #btn.tracks > 0 or btn.type == "separator" then
-      -- Move i's kept value to j's position, if it's not already there.
       if index ~= j then
         t[j] = t[index]
         t[index] = nil
       end
-      j = j + 1; -- Increment position of where we'll place the next kept value.
+      j = j + 1;
     else
       t[index] = nil
       removed_btns_count = removed_btns_count + 1
     end
   end
 
-  -- Remove "empty" selection_type buttons
-  -- custom.29: a rule tag stays even with no matching track (until removed by the user)
   local t = GUI.elements.buttons.selection_type
   local j, n = 1, #t
   for index=1, n do
     local btn = t[index]
     if (#btn.tracks > 0 or btn.type == "separator" or btn.type == "rule") and not btn.removed then
-      -- Move i's kept value to j's position, if it's not already there.
       if (index ~= j) then
         t[j] = t[index]
         t[index] = nil
       end
-      j = j + 1; -- Increment position of where we'll place the next kept value.
+      j = j + 1;
     else
       t[index] = nil
       removed_btns_count = removed_btns_count + 1
     end
   end
-  -- custom.36: no tag left -> the separators left over are removed too
   local has_tag = #GUI.elements.buttons.folder_type > 0
   for _, b in ipairs(t) do
     if b and b.type ~= "separator" then has_tag = true; break end
@@ -6814,37 +6796,13 @@ function exit()
 
   store_btns(script.project_id)
   set_window_style("", true)
-  local dock, x, y, w, h = gfx.dock(-1,0,0,0,0)
-
-  local script_state = {}
-  script_state.GUI =  {
-                        dock = dock,
-                        x = x,
-                        y = y,
-                        h = h,
-                        w = w
-                      }
-
-  script_state.main_menu = main_menu
-  script_state.properties = properties
-  -- custom.140: display settings are the user's (global): saving them no longer marks the project
-  -- as modified ("*" in its tab, "save changes?" when closing). The project only keeps the ALL
-  -- state, without a dirty flag. A project that was just closed is skipped silently.
-  local pk = pickle(script_state)
-  tt_store_global_state(pk) -- custom.126
-  if reaper.ValidatePtr(script.project_id, "ReaProject*") then
-    local _, old = reaper.GetProjExtState(script.project_id, TT_PROJ_SECTION, "script state")
-    if not tt_same_data(old, script_state) then
-      reaper.SetProjExtState(script.project_id, TT_PROJ_SECTION, "script state", pk)
-    end
-  end
+  store_state()
   gfx.quit()
   Tracks:restore_initial_visibility_states()
 end
 
 ------------------------------------------------------------
-function store_state(proj_id)
-  proj_id = proj_id or EnumProjects(-1, "")
+function store_state()
   local dock, x, y, w, h = gfx.dock(-1,0,0,0,0)
   local script_state = {}
   script_state.GUI =  {
@@ -6857,11 +6815,8 @@ function store_state(proj_id)
 
   script_state.main_menu = main_menu
   script_state.properties = properties
-  -- custom.140: display settings are the user's (global): saving them no longer marks the project
-  -- as modified ("*" in its tab, "save changes?" when closing). The project only keeps the ALL
-  -- state, without a dirty flag. A project that was just closed is skipped silently.
   local pk = pickle(script_state)
-  tt_store_global_state(pk) -- custom.126
+  tt_store_global_state(pk)
   if reaper.ValidatePtr(script.project_id, "ReaProject*") then
     local _, old = reaper.GetProjExtState(script.project_id, TT_PROJ_SECTION, "script state")
     if not tt_same_data(old, script_state) then
@@ -6872,10 +6827,6 @@ end
 
 ------------------------------------------------------------
 function store_btns(proj_id)
-  -- custom.141: the project keeps its tags in ONE record, in the same format as the configuration
-  -- files and the undo steps (config_build_data): one entry per tag, whatever its kind (rule,
-  -- selection, folder, separator), with its state. The display settings are not in it (global).
-  -- Written, and the project marked as modified, only when the tags really changed.
   proj_id = proj_id or EnumProjects(-1, "")
   if not reaper.ValidatePtr(proj_id, "ReaProject*") then return end
   local data = config_build_data(true)
@@ -6885,8 +6836,8 @@ function store_btns(proj_id)
   if not tt_same_data(old, data) then
     local pk = pickle(data)
     reaper.SetProjExtState(proj_id, TT_PROJ_SECTION, "tags", pk)
-    reaper.MarkProjectDirty(proj_id)
-    TT_LAST_TAGS = pk -- custom.146
+    if not TT_NO_DIRTY then reaper.MarkProjectDirty(proj_id) end
+    TT_LAST_TAGS = pk
   else
     TT_LAST_TAGS = old
   end
@@ -6894,13 +6845,11 @@ end
 
 ------------------------------------------------------------
 function restore_button_states(proj_id)
-  -- custom.141: one record per tag (see store_btns), read back with config_apply_data.
-  -- Data of the versions before custom.141 is not read (decided: start again from scratch).
   proj_id = proj_id or EnumProjects(-1, "")
   GUI.elements.buttons = { folder_type = {}, selection_type = {} }
   GUI.manual_order = {}
   local _, pk = reaper.GetProjExtState(proj_id, TT_PROJ_SECTION, "tags")
-  TT_LAST_TAGS = pk -- custom.146
+  TT_LAST_TAGS = pk
   if pk ~= "" then
     local ok, data = pcall(unpickle, pk)
     if ok and type(data) == "table" and type(data.buttons) == "table" then
@@ -6914,12 +6863,12 @@ function restore_button_states(proj_id)
     update_buttons_color()
     update_visibility()
   end
-  return n
+  return n, pk == ""
 end
 
 ------------------------------------------------------------
 
--- custom.144: every extension the script needs is checked first, with a clear message
+-- Every extension the script needs is checked first, with a clear message
 local function tt_missing_extensions()
   local miss = {}
   if not reaper.APIExists("JS_Window_Find") then
@@ -6940,7 +6889,6 @@ if #tt_miss > 0 then
     .. "\n\nInstall them (Extensions > ReaPack > Browse packages; ReaTeam Extensions repository),"
     .. " restart REAPER, then run the script again.", "Lolol Track Tags - missing extensions", 0)
 else
-  -- custom.27: init is protected too.
   local ok, err = xpcall(init, debug.traceback)
   if ok then
     mainloop()

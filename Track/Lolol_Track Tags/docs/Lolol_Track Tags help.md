@@ -76,9 +76,9 @@ Each tag shows an icon on a band of its colour, on the left of its name:
 
 | Kind | Icon | Created with | Content |
 |---|---|---|---|
-| **Rule tag** | lightning | Create new tag(s) from > Rules... | every track whose name matches a rule, updated by itself |
-| **Selection tag** | mouse pointer | Create new tag(s) from > Track selection | the tracks you chose (fixed until you update it) |
-| **Folder tag** | folder | Create new tag(s) from > Folder parent tracks | a folder track and everything inside it, following what goes in or out |
+| **Rule tag** | lightning | **+ Rule tag** (tags window), or New tag > Rule tag... (main menu) | every track whose name matches a rule, updated by itself |
+| **Selection tag** | mouse pointer | **+ Selection tag** (tags window), or New tag > Selection tag (main menu) | the tracks you chose (fixed until you update it) |
+| **Folder tag** | folder | **+ Folder tags** (tags window), or New tag > Folder tags (main menu) | a folder track and everything inside it, following what goes in or out |
 
 Two tags can never have the same name (whatever their kind, case ignored): a name already
 taken is refused, and tags made automatically get a number ("BRASS 2").
@@ -114,8 +114,11 @@ Example: click **WIND**, then Ctrl+Shift+click **INSTRU** = the wind tracks that
 
 | Action | Result |
 |---|---|
-| **Right-click** | Rename separator... / Remove separator / Remove all separators |
+| **Right-click** | Rename separator... / Remove separator |
 | **Ctrl+Alt+drag** | move the separator |
+
+To hide a separator without removing it, untick its **Visible** box in the tags window.
+To remove several separators at once, select them in the tags window and choose **Remove**.
 
 ### Window
 
@@ -165,29 +168,24 @@ visible** they stay shown whatever the tags.
 
 ### Main menu (right-click on an empty area or on the top buttons)
 
-- **Create new tag(s) from...** — Track selection / Folder parent tracks (says first how many tags will be created) / Rules...
+- **New tag** — Selection tag (from the selected tracks) / Folder tags (one per folder track; says first how many tags will be created) / Rule tag...
 - **Edit tags...** — opens the tags window
 - **Undo tags / Redo tags** — the name of the action is shown (REAPER's Ctrl+Z does not undo tag edits)
 - **Dock** or **Undock** (says what the click does), and **Show title bar** (greyed when docked)
 - **Settings...** — opens the tags window on its Settings tab
 - **Quit**
 
-### Tags window: Rule tags, Selection tags and Folder tags tabs
+### Tags window
 
-A line under the tabs says what this kind of tag is, with its icon. One line per tag:
-**Visible** (hide a tag without removing it; the box in the column title shows or hides
-every tag of the tab at once, a dash = some shown), **Name**, **Colour** (own colour, or
-**x** to go back to the track colour), its **tracks** and their number, **Select** (select
-its tracks in the project and scroll to them) and, for selection tags, **Update** (replace
-its tracks by the selected ones). In the Rule tags tab, *Select its tracks* is in the row
-menu **...**. The order is the order of the bar (Ctrl+Alt+drag there).
+Four tabs: **Tags**, **Overview**, **Settings** and **Syntax**. The Tags tab is described in
+section 7.
 
 ### Settings tab
 
-- **Configuration**: Load configuration... / Save configuration... (see section 9), name of the last one, presets folder with *Open folder*
+- **Configuration**: Load configuration... / Save configuration... (see section 9), name of the last one, presets folder with *Open folder*; **Default for projects without tags**: *Choose...* a `.ttconf` file whose tags are given to every project that has no tags yet (new projects, older projects never used with Track Tags), or *None*
 - **Display**: master button / ALL button / icon buttons (uncollapse, collapse, minimize, settings) / search box / track count on tags / tag type icons / "+ track" button / own bar background colour (else the REAPER theme's)
 - **Behaviour**: sort buttons by track index or alphabetically (separators hidden, not removed) or manually (Ctrl+Alt+drag); keep pinned tracks visible; show closest parent track (folder tags: also the folder just above)
-- **Buttons**: font size (same as Ctrl+wheel), side margins, top margin, height (× font size), space between buttons, edge radius and thickness, applied at once; *Reset to defaults*
+- **Buttons**: font size (same as Ctrl+wheel), side margins, top margin, height (× font size), space between buttons, edge radius and thickness, **Tag text in the bar** on the left (default) or centred, applied at once; *Reset to defaults*
 
 The window grows by itself once so that the whole Settings tab shows without scrolling.
 
@@ -208,35 +206,56 @@ How to write a search and a rule pattern, with examples (summary in section 8).
 
 - Rename tag
 - Remove tag — on a lit tag while several are lit: removes all lit tags, after a warning
-- Update tag (selection tags: replace its tracks by the selected tracks)
-- Edit rules... / Copy as selection tag (rule tags: makes a selection tag with the tracks the rule finds now; it is no longer updated by the rule)
+- Update from the selected tracks (selection tags: replace its tracks by the selected tracks)
+- Edit rule... / Copy as selection tag (rule tags: makes a selection tag with the tracks the rule finds now; it is no longer updated by the rule)
 - Insert separator before / after (manual sorting only)
 - Set colour... / Use track colour (selection and folder tags)
 
 ---
 
-## 7. Rule tags tab
+## 7. Tags tab
 
-One line per rule tag. A track matches when its name matches the pattern **and**
-it passes the filter.
+Every tag and separator of the bar, one per row, in the bar order. The number of tags is
+shown on the tab.
+
+**Show in this list**: Rule tags / Selection tags / Folder tags (kept between openings).
+Rows can be moved only when every kind is shown and the bar is sorted manually.
 
 | Column | Meaning |
 |---|---|
-| **#** | row number; the order is the order of the tag bar (set it there with Ctrl+Alt+drag) |
-| **Visible** | show this rule tag in the bar (the box in the column title shows / hides them all) |
-| **Name** | name of the tag |
-| **Match** | `contains` (plain text), `glob` (`*` `?` `[abc]`, whole name), `regex` (full regular expression) |
-| **Not** | invert: the tracks that do **not** match |
-| **Pattern** | text to look for in the track names |
-| **Aa** | ticked: upper / lower case ignored |
-| **Filter** | none, is a folder track, is inside a folder, has an instrument (bypassed, offline, renamed or inside a container, even an offline one), has a MIDI input, has MIDI items, has audio items, has receives, has no name |
-| **Colour** | own colour of the tag, or the track colour |
-| **Children** | `include`: also the tracks inside a matching folder |
-| **Fl** | also show the folder that contains each matching track |
-| **Hits** | number of matching tracks |
+| **#** | grip, place in the bar and kind icon. Drag the grip to move the row (manual sorting): the bar follows, and a move in the bar moves the row |
+| **Visible** | show this tag or separator in the bar; unticked, it is hidden, not removed. The box in the column title shows or hides every tag of the list at once (a dash = some shown) |
+| **Name** | drawn like the tag in the bar, with its colour and kind icon; type to rename it. For a separator: its title. The column keeps its width when the window is resized: drag its right edge to change it |
+| **Match** | rule tags: `Contains` (plain text), `Glob` (`*` `?` `[abc]`, whole name), `Regex` (full regular expression) |
+| **Not** | rule tags: invert, the tracks that do **not** match |
+| **Pattern / Tracks** | rule tags: the text to look for in the track names. Selection and folder tags: their tracks, in a greyed field (set automatically, not editable here) |
+| **Aa** | rule tags: ticked, upper / lower case ignored |
+| **Filter** | rule tags: none, is a folder track, is inside a folder, has an instrument (bypassed, offline, renamed or inside a container, even an offline one), has a MIDI input, has MIDI items, has audio items, has receives, has no name |
+| **Colour** | the colour of the tag: click to give it a colour of its own, **x** to go back to the colour of its tracks |
+| **Children** | rule tags: `include`, also the tracks inside a matching folder |
+| **Fl** | rule tags: also show the folder that contains each matching track |
+| **Hits** | number of tracks of the tag |
+| **...** | row menu (also right-click anywhere on the row) |
 
-Below the table: **Tracks preview** (click a track to select it in the project) and
-a **Pattern tester**. **Ctrl+Z** undoes rule edits. Rules are saved in the project.
+A rule tag takes a track when its name matches the pattern **and** the track passes the filter.
+
+**Selecting rows**: click, Ctrl+click, Shift+click on the grip. A change made on one selected
+row is made on all the selected rows of that kind. **Escape** clears the selection,
+**Delete** (or the **Remove selected** button) removes the selected rows.
+
+**Row menu**: Select its tracks (in the project, and scroll to them) / Duplicate (rule and
+selection tags; the copy is named "DRUMS 2", "DRUMS 3"...) / Copy as selection tag (rule
+tags: a selection tag with the tracks the rule finds now) / Update from the selected tracks
+(selection tags) / Remove.
+
+**Buttons**: **+ Rule tag**, **+ Selection tag** (from the selected tracks), **+ Folder tags**
+(one for every folder track that has none) and **+ Separator** (manual sorting only). New
+rows go under the selected row. **Remove selected** removes the selected rows (a warning
+first when there are several). **Undo** / **Redo** (also Ctrl+Z / Ctrl+Shift+Z in this
+window) share their history with the bar.
+
+Below the table, the **Pattern tester** tries a pattern on any text. Rules are saved in
+the project.
 
 Tip: tracks without items are neither MIDI nor audio; use *has an instrument* for them.
 
@@ -258,10 +277,10 @@ Tip: tracks without items are neither MIDI nor audio; use *has an instrument* fo
 
 ### Rule patterns
 
-- **contains**: the text as it is. `gtr` finds *Gtr L*, *Acoustic GTR*...
-- **glob**: the whole name. `*` any text, `?` one character, `[abc]` one of a, b, c
+- **Contains**: the text as it is. `gtr` finds *Gtr L*, *Acoustic GTR*...
+- **Glob**: the whole name. `*` any text, `?` one character, `[abc]` one of a, b, c
   (`[!abc]` none of them). `Gtr*` = names starting with Gtr; `Vox ?` = *Vox 1*, *Vox A*.
-- **regex**: found anywhere unless `^` (start) or `$` (end) is used. `.` any character,
+- **Regex**: found anywhere unless `^` (start) or `$` (end) is used. `.` any character,
   `* + ?` repeats, `a|b` a or b, `( )` group, `\d` digit, `\w` letter or digit, `\s` space,
   `\b` word edge. `^(Gtr|Guit)` = names starting with Gtr or Guit; `\d+$` = names ending
   with a number.
@@ -278,9 +297,12 @@ Tip: tracks without items are neither MIDI nor audio; use *has an instrument* fo
   button settings) to a `.ttconf` file in the `presets` folder. **Load configuration...**
   replaces the configuration of the current project; tags are matched to tracks by GUID,
   then by name, so a file works across projects.
-- **Undo tags / Redo tags** in the main menu (30 steps per project) covers: create, remove,
-  rename and move tags, show / hide all, insert / rename / move / remove separators, load
+- **Undo tags / Redo tags** in the main menu, or **Undo / Redo** in the tags window (30 steps
+  per project, one history for both) covers: create, remove, rename, duplicate and move tags,
+  rule and colour edits, show / hide, insert / rename / move / remove separators, load
   configuration. Switching tags on or off is not recorded.
+- A **default configuration** (Settings > Configuration) gives its tags to every project
+  that has no tags yet. Projects that already have tags are not changed.
 - Project templates keep their tags.
 - The tags window keeps its position and size from one opening to the next.
 
