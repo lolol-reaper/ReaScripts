@@ -1,0 +1,63 @@
+-- @description Lolol_Startup Actions (beta)
+-- @version 0.9.0
+-- @author Laurent Lamy (lolol)
+-- @provides
+--   [nomain] lib/*.lua
+--   docs/Lolol_Startup Actions help.md
+--   docs/Lolol_Startup Actions help.pdf
+-- @changelog
+--   0.9.0 (beta)
+--   + First public version
+-- @links
+--   Repository https://github.com/lolol-reaper/ReaScripts
+-- @donation Ko-fi https://ko-fi.com/laurentlamy
+-- @about
+--   # Lolol_Startup Actions (beta)
+--
+--   Runs lists of actions when REAPER starts, without SWS.
+--
+--   ## Main features
+--
+--   - Arrange tab: actions run when REAPER starts, in list order.
+--   - Midi tab: actions run the first time a MIDI editor opens in the session.
+--   - Presets (for example Home and Stage), one file each in the presets folder, easy to
+--     copy from one computer to another. Each computer chooses the preset it runs at startup.
+--   - Reaper native startup tab: shows, read-only, what Scripts/__startup.lua already runs.
+--   - The script adds its own short block at the end of Scripts/__startup.lua and never
+--     changes the other lines of that file (a copy is kept first).
+--   - Import from the SWS global startup action; several rows selected at once;
+--     undo / redo; comments; ID column.
+--
+--   ## Requirements
+--
+--   - ReaImGui 0.10 or newer (ReaPack)
+
+----------------------------------------------------------------------------- modules
+-- The code is in lib/*.lua, loaded here as one chunk (lib/theme.lua is loaded by widgets.lua).
+local MODE = ...
+local SRC  = debug.getinfo(1, "S").source              -- "@.../Lolol_Startup Actions.lua"
+local DIR  = SRC:gsub("^@", ""):match("^(.*)[/\\]") or "."
+
+-- at REAPER startup only core.lua is needed
+local MODULES = MODE == "startup" and { "core" } or { "core", "logic", "widgets", "window" }
+
+local parts = {}
+for _, name in ipairs(MODULES) do
+  local f = io.open(DIR .. "/lib/" .. name .. ".lua", "rb")
+  if not f then
+    if MODE ~= "startup" then
+      reaper.MB("Missing file: lib/" .. name .. ".lua", "Lolol Startup Actions", 0)
+    end
+    return
+  end
+  parts[#parts + 1] = f:read("*a")
+  f:close()
+end
+
+-- one chunk, named after this file: SCRIPT_PATH (core.lua) stays the main file
+local chunk, err = load(table.concat(parts, "\n"), SRC, "t")
+if not chunk then
+  if MODE ~= "startup" then reaper.MB(tostring(err), "Lolol Startup Actions", 0) end
+  return
+end
+return chunk(MODE)
