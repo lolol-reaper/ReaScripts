@@ -1,12 +1,12 @@
 -- @description Lolol_Startup Actions (beta)
--- @version 0.9.0
+-- @version 0.9.1
 -- @author Laurent Lamy (lolol)
 -- @provides
 --   [nomain] lib/*.lua
 --   docs/Lolol_Startup Actions help.md
 --   docs/Lolol_Startup Actions help.pdf
 -- @changelog
---   0.9.0 (beta)
+--   0.9.1 (beta)
 --   + First public version
 -- @links
 --   Repository https://github.com/lolol-reaper/ReaScripts
