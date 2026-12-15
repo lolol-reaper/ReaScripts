@@ -1,5 +1,5 @@
 -- @description Lolol_Track Tags (beta)
--- @version 0.9.31
+-- @version 0.9.32
 -- @author Laurent Lamy (lolol), based on spk77 Track Tags
 -- @provides
 --   resources/tt_uncollapse.png
@@ -16,6 +16,14 @@
 --   lib/theme.lua
 --   lib/LICENSE-AutoColor.txt
 -- @changelog
+--   0.9.32 (beta)
+--   + Settings > Behaviour: Launch with REAPER (a few lines in Scripts/__startup.lua)
+--   + Settings > Display: Hidden tags opacity (Tags tab)
+--   + Tags and Help windows in the Lolol look: orange dot in the title, orange band at the top,
+--     orange selected tab, other tabs dimmed, column titles as in the other Lolol scripts
+--   + Colour swatches: thin edge, so they stay visible on any background; the bar colour
+--     swatch is the size of a tick box
+--   + "Show in this list" aligned with its tick boxes
 --   0.9.31 (beta)
 --   + Tags window: ONE "Tags" tab for every tag and separator of the bar, in the bar order.
 --     "Show in this list": Rule tags / Selection tags / Folder tags
@@ -85,7 +93,7 @@
 --   https://ko-fi.com/laurentlamy
 
 local script =  {
-                  version = "0.9.31",
+                  version = "0.9.32",
                   title = "Track Tags",
                   project_filename = "",
                   project_id = nil,
@@ -170,6 +178,7 @@ local main_menu =  {
                 bar_bg_custom = false,
                 bar_bg_color = 0x202020,
                 keep_pinned_visible = true,
+                hidden_alpha = 0.5,
                 show_all_button = true,
                 all_paused = false
               }
@@ -3286,6 +3295,7 @@ function init()
       main_menu.bar_bg_custom = state.main_menu.bar_bg_custom == true
       main_menu.bar_bg_color = tonumber(state.main_menu.bar_bg_color) or 0x202020
       main_menu.keep_pinned_visible = state.main_menu.keep_pinned_visible ~= false
+      main_menu.hidden_alpha = tonumber(state.main_menu.hidden_alpha) or 0.5
     end
 
     if state.properties ~= nil then
@@ -3941,7 +3951,7 @@ local CONFIG_MENU_KEYS = { "button_ordering", "show_closest_parent",
                            "show_titlebar", "show_search_box", "show_folder_buttons",
                            "show_master_button", "show_track_count", "keep_pinned_visible", "show_all_button",
                            "show_type_icons", "show_plus_button", "bar_bg_custom", "bar_bg_color",
-                           "tag_text_left" }
+                           "tag_text_left", "hidden_alpha" }
 
 local function config_project_basename()
   local _, fn = reaper.EnumProjects(-1, "")
@@ -4268,6 +4278,122 @@ local function rt_push_rows(ctx, FS)
 end
 local function rt_pop_rows(ctx) ImGui.PopStyleVar(ctx) end
 
+------------------------------------------------------------ Lolol look and launch with REAPER
+local TTL = { ACCENT = 0xC98545, ACCENT_FILL = 0x55 }   -- colour of this script (band at the top, selected tab)
+
+-- Thin edge around a colour swatch (last item), dark on a light colour, light on a dark one,
+-- so the swatch stays visible whatever the colour of the window behind it
+function TTL.swatch_outline(ctx, rgb)
+  local x0, y0 = ImGui.GetItemRectMin(ctx)
+  local x1, y1 = ImGui.GetItemRectMax(ctx)
+  if not x0 then return end
+  rgb = tonumber(rgb) or 0
+  local lum = (0.299 * ((rgb >> 16) & 255) + 0.587 * ((rgb >> 8) & 255) + 0.114 * (rgb & 255)) / 255
+  local col = lum > 0.5 and 0x202020FF or 0xB4B4B4FF
+  local round = ImGui.GetStyleVar(ctx, ImGui.StyleVar_FrameRounding)
+  ImGui.DrawList_AddRect(ImGui.GetWindowDrawList(ctx), x0, y0, x1, y1, col, round, 0, 1)
+end
+
+-- Selected tab: tinted with the accent colour (the table header follows it)
+function TTL.push_tab_accent(ctx)
+  local n = 0
+  for _, idx in ipairs({ ImGui.Col_TabSelected, ImGui.Col_TabDimmedSelected }) do
+    local c = ImGui.GetStyleColor(ctx, idx)
+    local function mix(sh)
+      local a, b = (c >> sh) & 255, (TTL.ACCENT >> (sh - 8)) & 255
+      return floor(a + (b - a) * TTL.ACCENT_FILL / 255 + 0.5) << sh
+    end
+    ImGui.PushStyleColor(ctx, idx, mix(24) | mix(16) | mix(8) | 0xFF)
+    n = n + 1
+  end
+  return n
+end
+
+-- Accent edge around the selected tab (call right after a BeginTabItem that returned true)
+function TTL.tab_edge(ctx)
+  local x0, y0 = ImGui.GetItemRectMin(ctx)
+  local x1, y1 = ImGui.GetItemRectMax(ctx)
+  if not x0 then return end
+  local dl = ImGui.GetWindowDrawList(ctx)
+  local round = ImGui.GetStyleVar(ctx, ImGui.StyleVar_TabRounding)
+  ImGui.DrawList_PushClipRect(dl, x0 - 1, y0 - 1, x1 + 1, y1 - 1, false)
+  ImGui.DrawList_AddRect(dl, x0 + 0.5, y0 + 0.5, x1 - 0.5, y1 + round, ((TTL.ACCENT & 0xFFFFFF) << 8) | 0xE0,
+                         round, ImGui.DrawFlags_RoundCornersTop, 1)
+  ImGui.DrawList_PopClipRect(dl)
+end
+
+-- Style var that only recent ReaImGui versions know (nil when missing)
+function TTL.style_var(name)
+  local ok, v = pcall(function() return ImGui[name] end)
+  if ok then return v end
+  return nil
+end
+
+-- Accent dot on the left of the window title (the title starts with spaces: room for it)
+TTL.TITLE_PAD = "    "
+function TTL.title_dot(ctx, docked)
+  if docked then return end
+  local wx, wy = ImGui.GetWindowPos(ctx)
+  local th = ImGui.GetFrameHeight(ctx)
+  local px = ImGui.GetStyleVar(ctx, ImGui.StyleVar_FramePadding)
+  local r = math.max(3, ImGui.GetFontSize(ctx) * 0.32)
+  local dl = ImGui.GetWindowDrawList(ctx)
+  ImGui.DrawList_PushClipRect(dl, wx, wy, wx + ImGui.GetWindowSize(ctx), wy + th, false)
+  ImGui.DrawList_AddCircleFilled(dl, wx + px + r, wy + th * 0.5, r, ((TTL.ACCENT & 0xFFFFFF) << 8) | 0xFF)
+  ImGui.DrawList_PopClipRect(dl)
+end
+
+-- Thin band in the colour of the script, along the top of the window (under the title bar)
+function TTL.top_band(ctx, docked)
+  local wx, wy = ImGui.GetWindowPos(ctx)
+  local ww = ImGui.GetWindowSize(ctx)
+  local top = docked and wy or (wy + ImGui.GetFrameHeight(ctx))
+  local t = math.max(3, floor(ImGui.GetFontSize(ctx) * 0.25 + 0.5))
+  local _, wh = ImGui.GetWindowSize(ctx)
+  local dl = ImGui.GetWindowDrawList(ctx)
+  ImGui.DrawList_PushClipRect(dl, wx, wy, wx + ww, wy + wh, false)
+  ImGui.DrawList_AddRectFilled(dl, wx, top, wx + ww, top + t, ((TTL.ACCENT & 0xFFFFFF) << 8) | 0xFF)
+  ImGui.DrawList_PopClipRect(dl)
+end
+
+-- "Launch with REAPER": a small marked block in Scripts/__startup.lua that runs this script
+-- when REAPER starts. Nothing else in __startup.lua is touched.
+TTL.START_BEGIN = "-- >>> Lolol Track Tags (added by the script, do not edit)"
+TTL.START_END   = "-- <<< Lolol Track Tags"
+function TTL.startup_file()
+  local sep = package.config:sub(1, 1)
+  return reaper.GetResourcePath() .. sep .. "Scripts" .. sep .. "__startup.lua"
+end
+function TTL.startup_read()
+  local fh = io.open(TTL.startup_file(), "r"); if not fh then return "" end
+  local txt = fh:read("a"); fh:close(); return txt or ""
+end
+function TTL.startup_enabled() return TTL.startup_read():find(TTL.START_BEGIN, 1, true) ~= nil end
+function TTL.startup_set(on)
+  local txt = TTL.startup_read()
+  local a = txt:find(TTL.START_BEGIN, 1, true)
+  if a then
+    local _, b = txt:find(TTL.START_END, a, true)
+    if b then
+      if txt:sub(b + 1, b + 1) == "\n" then b = b + 1 end
+      txt = txt:sub(1, a - 1) .. txt:sub(b + 1)
+    end
+  end
+  if on then
+    local _, _, _, cmd = reaper.get_action_context()
+    local name = reaper.ReverseNamedCommandLookup(cmd)
+    if not name or name == "" then return false end
+    if txt ~= "" and txt:sub(-1) ~= "\n" then txt = txt .. "\n" end
+    txt = txt .. TTL.START_BEGIN .. "\n"
+      .. ('reaper.Main_OnCommand(reaper.NamedCommandLookup("_%s"), 0)\n'):format(name)
+      .. TTL.START_END .. "\n"
+  end
+  local fh = io.open(TTL.startup_file(), "w"); if not fh then return false end
+  fh:write(txt); fh:close()
+  return true
+end
+
+
 -- Minimum window size, like Lolol_Startup Actions
 local function rt_need(w, h)
   local E = RuleEditor
@@ -4377,7 +4503,6 @@ function tt_tag_rgb(b)
 end
 
 TT_DEFAULT_RGB = 0x707C89
-local RT_COL_HIDDEN_TXT = 0x7A7A7AFF
 local function rt_row_text_push(ctx, row)
   if row.text_col and not row.pushed then ImGui.PushStyleColor(ctx, ImGui.Col_Text, row.text_col); row.pushed = true end
 end
@@ -4397,12 +4522,16 @@ local function rt_row_begin(ctx, b)
     return row
   end
   local hidden = b.visible == false
-  if hidden then row.text_col = RT_COL_HIDDEN_TXT; rt_row_text_push(ctx, row) end
+  local ha = math.max(0.1, math.min(1, tonumber(main_menu.hidden_alpha) or 0.5))
+  if hidden then
+    row.text_col = (ImGui.GetStyleColor(ctx, ImGui.Col_Text) & ~0xFF) | floor(ha * 255 + 0.5)
+    rt_row_text_push(ctx, row)
+  end
   local rgb = tt_tag_rgb(b) or TT_DEFAULT_RGB
   if rgb then
     local r, g, bl = (rgb >> 16) & 255, (rgb >> 8) & 255, rgb & 255
     if hidden then
-      r, g, bl = (r + br) // 2, (g + bg) // 2, (bl + bb) // 2
+      r, g, bl = floor(br + (r - br) * ha + 0.5), floor(bg + (g - bg) * ha + 0.5), floor(bb + (bl - bb) * ha + 0.5)
     end
     row.rgba = (r << 24) | (g << 16) | (bl << 8) | 0xFF
     local lum = (0.299 * r + 0.587 * g + 0.114 * bl) / 255
@@ -5068,7 +5197,7 @@ end
 ------------------------------------------------------------ header row with a "show / hide all" box
 local function rt_headers_row_vis(ctx, ncolumns, centred, vis_col, state, tips)
   local clicked
-  if theme.HEADER_FOLLOWS_TAB then ImGui.PushStyleColor(ctx, ImGui.Col_TableHeaderBg, theme.tab_selected_color()) end
+  ImGui.PushStyleColor(ctx, ImGui.Col_TableHeaderBg, ImGui.GetStyleColor(ctx, ImGui.Col_ButtonActive))
   ImGui.TableNextRow(ctx, ImGui.TableRowFlags_Headers)
   for c = 0, ncolumns - 1 do
     if ImGui.TableSetColumnIndex(ctx, c) then
@@ -5101,7 +5230,7 @@ local function rt_headers_row_vis(ctx, ncolumns, centred, vis_col, state, tips)
       if tips and tips[c] and ImGui.IsItemHovered(ctx) then ImGui.SetTooltip(ctx, tips[c]) end
     end
   end
-  if theme.HEADER_FOLLOWS_TAB then ImGui.PopStyleColor(ctx) end
+  ImGui.PopStyleColor(ctx)
   return clicked
 end
 
@@ -5430,6 +5559,7 @@ local function rt_draw_tags_table(ctx, FS, height, rows, nums, results, can_move
       rt_row_text_pop(ctx, row)
       local own = (is_rule and r.color) or (not is_rule and b.custom_color) or nil
       local rvcol, rgb = theme.color_swatch("##col", tt_tag_rgb(b) or TT_DEFAULT_RGB)
+      TTL.swatch_outline(ctx, tt_tag_rgb(b) or TT_DEFAULT_RGB)
       if ImGui.IsItemActivated(ctx) then rt_select_row(b); rt_push_undo(nil, "tag colour") end
       if rvcol then
         for _, t in ipairs(rt_targets(rows, b, "tag")) do
@@ -5826,15 +5956,36 @@ local function rt_draw_settings_tab(ctx, FS)
         local tr, tg, tb = reaper.ColorFromNative(tt_theme_bg_native())
         cur = (tr << 16) | (tg << 8) | tb
       end
-      local rvc, nc = ImGui.ColorEdit3(ctx, "##barbg", cur, ImGui.ColorEditFlags_NoInputs)
-      if rvc then m.bar_bg_custom, m.bar_bg_color = true, nc; tt_apply_bar_bg(); store_state() end
-      if ImGui.IsItemHovered(ctx) then
-        ImGui.SetTooltip(ctx, m.bar_bg_custom and "Colour of the bar (click to change it)"
-                                             or "Colour of the REAPER theme (click to choose your own)")
+      do -- swatch the size of a tick box, centred on the row
+        rt_push_rows(ctx, FS)
+        local full = ImGui.GetFrameHeight(ctx)
+        rt_pop_rows(ctx)
+        local box = math.floor(math.max(full * theme.CHECKBOX_SCALE, theme.text_height()) + 0.5)
+        ImGui.SetCursorPosY(ctx, ImGui.GetCursorPosY(ctx) + (full - box) * 0.5)
+        if ImGui.ColorButton(ctx, "##barbg", cur,
+                             ImGui.ColorEditFlags_NoAlpha | ImGui.ColorEditFlags_NoTooltip, box, box) then
+          ImGui.OpenPopup(ctx, "##barbg_pick")
+        end
+        TTL.swatch_outline(ctx, cur)
+        if ImGui.IsItemHovered(ctx) then
+          ImGui.SetTooltip(ctx, m.bar_bg_custom and "Colour of the bar (click to change it)"
+                                               or "Colour of the REAPER theme (click to choose your own)")
+        end
+        if ImGui.BeginPopup(ctx, "##barbg_pick") then
+          local rvc, nc = ImGui.ColorPicker3(ctx, "##barbg_picker", cur, ImGui.ColorEditFlags_NoSidePreview)
+          if rvc then m.bar_bg_custom, m.bar_bg_color = true, nc & 0xFFFFFF; tt_apply_bar_bg(); store_state() end
+          ImGui.EndPopup(ctx)
+        end
       end
       st_check(ctx, "Show tag type icons", "show_type_icons", update_button_positions)
       st_check(ctx, "Show \"+ track\" button (new tag from the selected track)", "show_plus_button",
         update_button_positions)
+      rt_push_rows(ctx, FS)
+      ImGui.SetNextItemWidth(ctx, FS * 9)
+      local rvh, ha = ImGui.SliderInt(ctx, "Hidden tags opacity (Tags tab)",
+                                      floor((tonumber(m.hidden_alpha) or 0.5) * 100 + 0.5), 10, 100, "%d%%")
+      if rvh then m.hidden_alpha = ha / 100; store_state() end
+      rt_pop_rows(ctx)
 
       theme.section("Behaviour", true)
       ImGui.Text(ctx, "Sort buttons")
@@ -5852,6 +6003,12 @@ local function rt_draw_settings_tab(ctx, FS)
       st_check(ctx, "Keep pinned tracks visible", "keep_pinned_visible", update_visibility)
       st_check(ctx, "Show closest parent track (folder tags)", "show_closest_parent", function()
         update_folder_type_tag_buttons(); update_visibility() end)
+      if TTL.launch == nil then TTL.launch = TTL.startup_enabled() end
+      local rvl, vl = rt_small_checkbox(ctx, FS, "Launch with REAPER", TTL.launch)
+      if rvl and TTL.startup_set(vl) then TTL.launch = vl end
+      if ImGui.IsItemHovered(ctx) then
+        ImGui.SetTooltip(ctx, "Opens Track Tags each time REAPER starts\n(a few lines in Scripts/__startup.lua, removed when unticked)")
+      end
 
       ImGui.TableSetColumnIndex(ctx, 1)
       theme.section("Buttons", true)
@@ -5989,7 +6146,9 @@ local function rt_draw_tags_tab(ctx, FS, all)
     end
   end
 
+  rt_push_rows(ctx, FS)
   ImGui.AlignTextToFramePadding(ctx)
+  rt_pop_rows(ctx)
   ImGui.Text(ctx, "Show in this list:")
   for _, kd in ipairs(RT_LIST_KINDS) do
     ImGui.SameLine(ctx, 0, FS)
@@ -6170,7 +6329,7 @@ local function rt_overview_rows()
 end
 
 local function rt_overview_headers(ctx)
-  if theme.HEADER_FOLLOWS_TAB then ImGui.PushStyleColor(ctx, ImGui.Col_TableHeaderBg, theme.tab_selected_color()) end
+  ImGui.PushStyleColor(ctx, ImGui.Col_TableHeaderBg, ImGui.GetStyleColor(ctx, ImGui.Col_ButtonActive))
   ImGui.TableNextRow(ctx, ImGui.TableRowFlags_Headers)
   for c = 0, 5 do
     if ImGui.TableSetColumnIndex(ctx, c) then
@@ -6187,7 +6346,7 @@ local function rt_overview_headers(ctx)
       ImGui.TableHeader(ctx, name)
     end
   end
-  if theme.HEADER_FOLLOWS_TAB then ImGui.PopStyleColor(ctx) end
+  ImGui.PopStyleColor(ctx)
 end
 
 local function rt_draw_overview_tab(ctx, FS)
@@ -6318,28 +6477,48 @@ local function rt_draw(ctx, FS)
     for _, l in ipairs(labels) do w = w + ImGui.CalcTextSize(ctx, l) + 2 * fpx end
     rt_need(w, nil)
   end
-  if ImGui.BeginTabBar(ctx, "tt_tabs") then
+  local n_tab_col = TTL.push_tab_accent(ctx)
+  local tbs = TTL.style_var("StyleVar_TabBarBorderSize")
+  if tbs then ImGui.PushStyleVar(ctx, tbs, 0) end
+  local cur_tab = req or E.last_tab or "tags"
+  E.tab_hot = E.tab_hot or {}
+  local function tab_item(label, key, fl)
+    local text = ImGui.GetStyleColor(ctx, ImGui.Col_Text)
+    local a = (key == cur_tab) and 1 or (E.tab_hot[key] and 0.80 or 0.55)
+    ImGui.PushStyleColor(ctx, ImGui.Col_Text, (text & ~0xFF) | floor((text & 0xFF) * a + 0.5))
+    local open = ImGui.BeginTabItem(ctx, label, nil, fl)
+    E.tab_hot[key] = ImGui.IsItemHovered(ctx)
+    ImGui.PopStyleColor(ctx)
+    return open
+  end
+  local tabbar = ImGui.BeginTabBar(ctx, "tt_tabs")
+  if tbs then ImGui.PopStyleVar(ctx) end
+  if tabbar then
     local fl = (req == "tags") and ImGui.TabItemFlags_SetSelected or ImGui.TabItemFlags_None
-    if ImGui.BeginTabItem(ctx, "Tags (" .. ntags .. ")###tags", nil, fl) then
+    if tab_item("Tags (" .. ntags .. ")###tags", "tags", fl) then
+      TTL.tab_edge(ctx)
       rt_remember_tab("tags")
       rt_draw_tags_tab(ctx, FS, all)
       ImGui.EndTabItem(ctx)
     end
     fl = (req == "overview") and ImGui.TabItemFlags_SetSelected or ImGui.TabItemFlags_None
-    if ImGui.BeginTabItem(ctx, "Overview###overview", nil, fl) then
+    if tab_item("Overview###overview", "overview", fl) then
+      TTL.tab_edge(ctx)
       rt_remember_tab("overview")
       rt_tab_info(ctx, "overview")
       rt_draw_overview_tab(ctx, FS)
       ImGui.EndTabItem(ctx)
     end
     fl = (req == "settings") and ImGui.TabItemFlags_SetSelected or ImGui.TabItemFlags_None
-    if ImGui.BeginTabItem(ctx, "Settings###settings", nil, fl) then
+    if tab_item("Settings###settings", "settings", fl) then
+      TTL.tab_edge(ctx)
       rt_remember_tab("settings")
       rt_draw_settings_tab(ctx, FS)
       ImGui.EndTabItem(ctx)
     end
     fl = (req == "syntax") and ImGui.TabItemFlags_SetSelected or ImGui.TabItemFlags_None
-    if ImGui.BeginTabItem(ctx, "Syntax###syntax", nil, fl) then
+    if tab_item("Syntax###syntax", "syntax", fl) then
+      TTL.tab_edge(ctx)
       rt_remember_tab("syntax")
       rt_tab_info(ctx, "syntax")
       rt_draw_syntax_tab(ctx, FS)
@@ -6347,6 +6526,7 @@ local function rt_draw(ctx, FS)
     end
     ImGui.EndTabBar(ctx)
   end
+  ImGui.PopStyleColor(ctx, n_tab_col)
 end
 
 ------------------------------------------------------------ help window
@@ -6449,8 +6629,11 @@ local function rt_draw_help_window(ctx, FS)
   if not E.help_open then return end
   ImGui.SetNextWindowSize(ctx, FS * 38, FS * 42, ImGui.Cond_Appearing)
   ImGui.SetNextWindowSizeConstraints(ctx, FS * 24, FS * 16, 1e6, 1e6)
-  local visible, open = ImGui.Begin(ctx, "Help##tt_help", true, ImGui.WindowFlags_NoCollapse)
+  local visible, open = ImGui.Begin(ctx, TTL.TITLE_PAD .. "Help##tt_help", true, ImGui.WindowFlags_NoCollapse)
   if visible then
+    local hdocked = ImGui.IsWindowDocked(ctx)
+    TTL.top_band(ctx, hdocked)
+    TTL.title_dot(ctx, hdocked)
     local ok, err = xpcall(function()
       local pdf = script.dir .. TT_HELP_BASE .. ".pdf"
       ImGui.BeginDisabled(ctx, not reaper.file_exists(pdf))
@@ -6545,11 +6728,13 @@ function rule_editor_frame()
   end
   ImGui.SetNextWindowSizeConstraints(ctx, math.max(FS * 30, E.need_last_w or 0),
                                      math.max(FS * 18, E.need_last_h or 0), 1e6, 1e6)
-  local visible, open = ImGui.Begin(ctx, RT_TITLE, true, ImGui.WindowFlags_NoCollapse)
+  local visible, open = ImGui.Begin(ctx, TTL.TITLE_PAD .. RT_TITLE, true, ImGui.WindowFlags_NoCollapse)
   if visible then
     E.win_w, E.win_h = ImGui.GetWindowSize(ctx)
     E.win_x, E.win_y = ImGui.GetWindowPos(ctx)
     E.docked = ImGui.IsWindowDocked(ctx)
+    TTL.top_band(ctx, E.docked)
+    TTL.title_dot(ctx, E.docked)
     E.need_w, E.need_h = 0, 0
     rt_geometry_after_begin(ctx)
     if not ImGui.IsAnyItemActive(ctx) then
