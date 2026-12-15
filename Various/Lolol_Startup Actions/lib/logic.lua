@@ -1,9 +1,11 @@
 -- @noindex
 ----------------------------------------------------------------------------- __startup.lua
--- Lines of a text, without their line endings
+-- Lines of a text, without their line endings. Any ending counts: \n, \r\n, \r alone, and
+-- extra \r piled up before \n (\r\r\n...), as left by some editors and scripts.
 local function split_lines(text)
   local t = {}
-  for line in (text .. "\n"):gmatch("([^\r\n]*)\r?\n") do t[#t + 1] = line end
+  text = text:gsub("\r*\n", "\n"):gsub("\r", "\n")
+  for line in (text .. "\n"):gmatch("([^\n]*)\n") do t[#t + 1] = line end
   if t[#t] == "" then t[#t] = nil end -- the text ended with a line ending
   return t
 end
@@ -82,16 +84,41 @@ local function eol_of(text)
   return "\n"
 end
 
--- Write __startup.lua (a copy of the old file first). Returns true, or false and the reason.
-local function write_startup(text, old, bak_name, keep_first)
-  if old then
-    local bak = RES .. "/Scripts/" .. bak_name
-    if not (keep_first and file_exists(bak)) then
-      local fb, err = io.open(bak, "wb")
-      if not fb then return false, "Could not make the copy " .. bak_name .. ": " .. tostring(err) end
-      fb:write(old)
-      fb:close()
+-- Safety check, independent of the code above: every non-empty line of the old file that is
+-- not part of this script's block must still be in the new text. Returns the first lost line.
+local BLOCK_LINES = { ["do"] = true, ["end"] = true, ['if chunk then pcall(chunk, "startup") end'] = true }
+local function lost_line(old, new)
+  local function counts(text)
+    local c = {}
+    for line in text:gmatch("[^\r\n]+") do
+      local t = line:gsub("^%s+", ""):gsub("%s+$", "")
+      local plain = t:gsub("^%-+%s*", "")
+      if t ~= "" and not t:find("Lolol_Startup Actions", 1, true) and not BLOCK_LINES[plain] then
+        c[t] = (c[t] or 0) + 1
+      end
     end
+    return c
+  end
+  local before, after = counts(old), counts(new)
+  for line, n in pairs(before) do
+    if (after[line] or 0) < n then return line end
+  end
+  return nil
+end
+
+-- Write __startup.lua: dated copy of the old file first, then a check that no line of other
+-- scripts is lost. Returns true, or false and the reason.
+local function write_startup(text, old, why)
+  if old then
+    local lost = lost_line(old, text)
+    if lost then
+      return false, "Nothing written: __startup.lua would lose this line (and maybe others):\n" .. lost
+    end
+    local bak_name = "__startup (before " .. why .. " " .. os.date("%Y-%m-%d %H-%M-%S") .. ").lua"
+    local fb, err = io.open(RES .. "/Scripts/" .. bak_name, "wb")
+    if not fb then return false, "Nothing written: could not make the copy " .. bak_name .. "\n" .. tostring(err) end
+    fb:write(old)
+    fb:close()
   end
   local f, err = io.open(STARTUP_LUA, "wb")
   if not f then
@@ -111,7 +138,7 @@ local function install_startup_block()
   while #lines > 0 and lines[#lines]:match("^%s*$") do lines[#lines] = nil end
   if #lines > 0 then lines[#lines + 1] = "" end
   lines[#lines + 1] = startup_block_text():gsub("\n", eol)
-  local ok, why = write_startup(table.concat(lines, eol) .. eol, old, "__startup (before Lolol_Startup Actions).lua", true)
+  local ok, why = write_startup(table.concat(lines, eol) .. eol, old, "Add")
   if not ok then return false, why end
   if not startup_has_block() then return false, "__startup.lua was written, but the block is not found when it is read again." end
   return true
@@ -125,7 +152,7 @@ local function remove_startup_block()
   local lines, n = strip_blocks(old)
   if n == 0 then return true end
   local text = #lines > 0 and (table.concat(lines, eol_of(old)) .. eol_of(old)) or ""
-  local ok, why = write_startup(text, old, "__startup (before removing Lolol_Startup Actions).lua")
+  local ok, why = write_startup(text, old, "Remove")
   if not ok then return false, why end
   if startup_has_block() then return false, "The block is still found in __startup.lua after removing it." end
   return true
