@@ -1,11 +1,17 @@
 -- @description Lolol_Startup Actions (beta)
--- @version 0.9.5
+-- @version 0.9.6
 -- @author Laurent Lamy (lolol)
 -- @provides
 --   [nomain] lib/*.lua
 --   docs/Lolol_Startup Actions help.md
 --   docs/Lolol_Startup Actions help.pdf
 -- @changelog
+--   0.9.6 (beta)
+--   # Fix: lib/logic.lua of 0.9.5 was missing (single backup, exact BEGIN / END cut)
+--   + Version number only in @version
+--   + Help: link to the forum thread, backup copy described as it works now
+--   + Reaper native startup tab: a block "-- <name> BEGIN / END" that runs an action shows
+--     that action and its ID on one row
 --   0.9.5 (beta)
 --   + __startup.lua is touched as little as possible: Add only appends this script's block
 --     (nothing if it is already active); Remove only cuts the lines from its exact BEGIN to
@@ -27,6 +33,7 @@
 --   + First public version
 -- @links
 --   Repository https://github.com/lolol-reaper/ReaScripts
+--   Forum thread https://forum.cockos.com/showthread.php?t=313501
 -- @donation Ko-fi https://ko-fi.com/laurentlamy
 -- @about
 --   # Lolol_Startup Actions (beta)
@@ -41,7 +48,7 @@
 --     copy from one computer to another. Each computer chooses the preset it runs at startup.
 --   - Reaper native startup tab: shows, read-only, what Scripts/__startup.lua already runs.
 --   - The script adds its own short block at the end of Scripts/__startup.lua and never
---     changes the other lines of that file (a copy is kept first).
+--     changes the other lines of that file (a backup copy is kept).
 --   - Import from the SWS global startup action; several rows selected at once;
 --     undo / redo; comments; ID column.
 --
