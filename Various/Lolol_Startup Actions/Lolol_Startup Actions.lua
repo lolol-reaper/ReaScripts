@@ -1,11 +1,13 @@
 -- @description Lolol_Startup Actions (beta)
--- @version 0.9.2
+-- @version 0.9.3
 -- @author Laurent Lamy (lolol)
 -- @provides
 --   [nomain] lib/*.lua
 --   docs/Lolol_Startup Actions help.md
 --   docs/Lolol_Startup Actions help.pdf
 -- @changelog
+--   0.9.3 (beta)
+--   # Fix: title dot and Forget button files were missing in 0.9.2
 --   0.9.2 (beta)
 --   + Turquoise dot left of the window titles
 --   + Settings > SWS startup: Forget button for the previous SWS startup action
