@@ -1,7 +1,5 @@
 # Lolol_Launcher (beta) — Help
 
-Version 0.9.1
-
 Lolol_Launcher shows REAPER's recent projects and your project templates in one sortable list.
 
 Requires **ReaImGui 0.10 or newer**. **js_ReaScriptAPI** is recommended (dates and sizes).
@@ -64,3 +62,7 @@ Removing a line only changes the Lolol_Launcher list: REAPER's File > Recent pro
 | Settings, window layout | REAPER ExtState, section Lolol_Launcher |
 | Favorites, removed lines | data/state.lua, next to the script |
 | This help | docs/, next to the script |
+
+## Forum
+
+Questions, bug reports and ideas: https://forum.cockos.com/showthread.php?p=2981527#post2981527
