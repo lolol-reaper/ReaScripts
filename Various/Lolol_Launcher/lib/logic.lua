@@ -368,8 +368,11 @@ package.preload["startup"] = function(...)
 local P = require("platform")
 
 local Startup = {}
-local TAG_BEGIN = "-- >>> Lolol Launcher (added by the script, do not edit)"
-local TAG_END   = "-- <<< Lolol Launcher"
+local TAG_BEGIN = "-- Lolol_Launcher BEGIN"     -- same markers as the other Lolol scripts
+local TAG_END   = "-- Lolol_Launcher END"
+-- markers of 0.9.33 and older, still recognised (and replaced, see Startup.migrate)
+local OLD_BEGIN = "-- >>> Lolol Launcher (added by the script, do not edit)"
+local OLD_END   = "-- <<< Lolol Launcher"
 local EXT = "Lolol_Launcher"
 
 local function file() return P.join(P.join(reaper.GetResourcePath(), "Scripts"), "__startup.lua") end
@@ -379,14 +382,28 @@ local function read()
   local s = f:read("a"); f:close(); return s or ""
 end
 
-local function strip(s)
-  local a = s:find(TAG_BEGIN, 1, true); if not a then return s end
-  local _, b = s:find(TAG_END, a, true); if not b then return s end
+local function strip_one(s, tb, te)
+  local a = s:find(tb, 1, true); if not a then return s end
+  local _, b = s:find(te, a, true); if not b then return s end
   if s:sub(b + 1, b + 1) == "\n" then b = b + 1 end
   return s:sub(1, a - 1) .. s:sub(b + 1)
 end
+local function strip(s) return strip_one(strip_one(s, TAG_BEGIN, TAG_END), OLD_BEGIN, OLD_END) end
 
-function Startup.enabled() return read():find(TAG_BEGIN, 1, true) ~= nil end
+function Startup.enabled()
+  local s = read()
+  return s:find(TAG_BEGIN, 1, true) ~= nil or s:find(OLD_BEGIN, 1, true) ~= nil
+end
+
+-- Block written with the old markers: only its two marker lines are replaced
+function Startup.migrate()
+  local s = read()
+  local a, a2 = s:find(OLD_BEGIN, 1, true); if not a then return end
+  local b, b2 = s:find(OLD_END, a2 + 1, true); if not b then return end
+  s = s:sub(1, a - 1) .. TAG_BEGIN .. s:sub(a2 + 1, b - 1) .. TAG_END .. s:sub(b2 + 1)
+  local f = io.open(file(), "w"); if not f then return end
+  f:write(s); f:close()
+end
 
 -- true: add the block, false: remove it. Returns true when done.
 function Startup.set(on)

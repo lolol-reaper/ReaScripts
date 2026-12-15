@@ -537,6 +537,7 @@ end
 ---------------------------------------------------------------- entry
 
 function App.run(script_dir)
+  Startup.migrate()
   Storage.init(script_dir)
   local data = Storage.load()
   local function start()
