@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<index version="1" name="Lolol" commit="44fb9dd1101d8f8df93327af97ce7d439619f38f">
+<index version="1" name="Lolol" commit="3bcf673323f3cb6cdb6cb15d1a77a8f9d8c644c7">
   <category name="Track/Lolol_Track Tags">
     <reapack name="Lolol_Track Tags.lua" type="script" desc="Lolol_Track Tags (beta)">
       <metadata>
@@ -175,6 +175,41 @@
         <source file="lib/matcher.lua">https://github.com/lolol-reaper/ReaScripts/raw/c621a93f2153de654aba5d33b84c66c805c4bfda/Track/Lolol_Track%20Tags/lib/matcher.lua</source>
         <source file="lib/theme.lua">https://github.com/lolol-reaper/ReaScripts/raw/c621a93f2153de654aba5d33b84c66c805c4bfda/Track/Lolol_Track%20Tags/lib/theme.lua</source>
         <source file="lib/LICENSE-AutoColor.txt">https://github.com/lolol-reaper/ReaScripts/raw/c621a93f2153de654aba5d33b84c66c805c4bfda/Track/Lolol_Track%20Tags/lib/LICENSE-AutoColor.txt</source>
+      </version>
+    </reapack>
+  </category>
+  <category name="Various/Lolol_Launcher">
+    <reapack name="Lolol_Launcher.lua" type="script" desc="Lolol_Launcher (beta)">
+      <metadata>
+        <description><![CDATA[{\rtf1\ansi\deff0{\fonttbl{\f0 \fswiss Helvetica;}{\f1 \fmodern Courier;}}
+{\colortbl;\red255\green0\blue0;\red0\green0\blue255;}
+\widowctrl\hyphauto
+
+{\pard \ql \f0 \sa180 \li0 \fi0 \outlinelevel0 \b \fs36 Lolol_Launcher (beta)\par}
+{\pard \ql \f0 \sa180 \li0 \fi0 Opens REAPER's recent projects and project templates from one sortable list.\par}
+{\pard \ql \f0 \sa0 \li360 \fi-360 \bullet \tx360\tab Recent | Templates | Settings tabs, live search, sort on every column\par}
+{\pard \ql \f0 \sa0 \li360 \fi-360 \bullet \tx360\tab Open, open in new tab (several at once), New project, New tab, Open file\par}
+{\pard \ql \f0 \sa0 \li360 \fi-360 \bullet \tx360\tab Favorites always at the top, missing files highlighted\par}
+{\pard \ql \f0 \sa0 \li360 \fi-360 \bullet \tx360\tab Lines removed from the launcher list only (REAPER's menu is not changed), undo / redo\par}
+{\pard \ql \f0 \sa0 \li360 \fi-360 \bullet \tx360\tab Can be launched with REAPER, optionally only when no project was loaded\par}
+{\pard \ql \f0 \sa0 \li360 \fi-360 \bullet \tx360\tab Remembers window position and size, column widths and sort\sa180\par}
+{\pard \ql \f0 \sa180 \li0 \fi0 Requires ReaImGui 0.10 or newer. js_ReaScriptAPI recommended (dates and sizes). Windows, Linux and macOS.\par}
+}
+]]></description>
+        <link rel="website" href="https://github.com/lolol-reaper/ReaScripts">Repository</link>
+        <link rel="donation" href="https://ko-fi.com/laurentlamy">Ko-fi</link>
+      </metadata>
+      <version name="0.9" author="Laurent Lamy (lolol)" time="2026-12-15T16:38:13Z">
+        <changelog><![CDATA[0.9 (beta)
++ First public version]]></changelog>
+        <source main="main">https://github.com/lolol-reaper/ReaScripts/raw/3bcf673323f3cb6cdb6cb15d1a77a8f9d8c644c7/Various/Lolol_Launcher/Lolol_Launcher.lua</source>
+        <source file="lib/core.lua">https://github.com/lolol-reaper/ReaScripts/raw/3bcf673323f3cb6cdb6cb15d1a77a8f9d8c644c7/Various/Lolol_Launcher/lib/core.lua</source>
+        <source file="lib/logic.lua">https://github.com/lolol-reaper/ReaScripts/raw/3bcf673323f3cb6cdb6cb15d1a77a8f9d8c644c7/Various/Lolol_Launcher/lib/logic.lua</source>
+        <source file="lib/theme.lua">https://github.com/lolol-reaper/ReaScripts/raw/3bcf673323f3cb6cdb6cb15d1a77a8f9d8c644c7/Various/Lolol_Launcher/lib/theme.lua</source>
+        <source file="lib/widgets.lua">https://github.com/lolol-reaper/ReaScripts/raw/3bcf673323f3cb6cdb6cb15d1a77a8f9d8c644c7/Various/Lolol_Launcher/lib/widgets.lua</source>
+        <source file="lib/window.lua">https://github.com/lolol-reaper/ReaScripts/raw/3bcf673323f3cb6cdb6cb15d1a77a8f9d8c644c7/Various/Lolol_Launcher/lib/window.lua</source>
+        <source file="docs/Lolol_Launcher help.md">https://github.com/lolol-reaper/ReaScripts/raw/3bcf673323f3cb6cdb6cb15d1a77a8f9d8c644c7/Various/Lolol_Launcher/docs/Lolol_Launcher%20help.md</source>
+        <source file="docs/Lolol_Launcher help.pdf">https://github.com/lolol-reaper/ReaScripts/raw/3bcf673323f3cb6cdb6cb15d1a77a8f9d8c644c7/Various/Lolol_Launcher/docs/Lolol_Launcher%20help.pdf</source>
       </version>
     </reapack>
   </category>
