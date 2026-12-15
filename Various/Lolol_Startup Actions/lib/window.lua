@@ -1,3 +1,4 @@
+-- @noindex
 ----------------------------------------------------------------------------- modals
 local function open_modal(m) S.modal = m end
 
