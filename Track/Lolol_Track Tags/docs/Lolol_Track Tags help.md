@@ -183,8 +183,8 @@ section 7.
 ### Settings tab
 
 - **Configuration**: Load configuration... / Save configuration... (see section 9), name of the last one, presets folder with *Open folder*; **Default for projects without tags**: *Choose...* a `.ttconf` file whose tags are given to every project that has no tags yet (new projects, older projects never used with Track Tags), or *None*
-- **Display**: master button / ALL button / icon buttons (uncollapse, collapse, minimize, settings) / search box / track count on tags / tag type icons / "+ track" button / own bar background colour (else the REAPER theme's)
-- **Behaviour**: sort buttons by track index or alphabetically (separators hidden, not removed) or manually (Ctrl+Alt+drag); keep pinned tracks visible; show closest parent track (folder tags: also the folder just above)
+- **Display**: master button / ALL button / icon buttons (uncollapse, collapse, minimize, settings) / search box / track count on tags / tag type icons / "+ track" button / own bar background colour (else the REAPER theme's) / **Hidden tags opacity** (10 to 100 %): how greyed the hidden tags are in the Tags tab
+- **Behaviour**: sort buttons by track index or alphabetically (separators hidden, not removed) or manually (Ctrl+Alt+drag); keep pinned tracks visible; show closest parent track (folder tags: also the folder just above); **Launch with REAPER**: opens Track Tags each time REAPER starts (a few lines are added to `Scripts/__startup.lua`, and removed when unticked)
 - **Buttons**: font size (same as Ctrl+wheel), side margins, top margin, height (× font size), space between buttons, edge radius and thickness, **Tag text in the bar** on the left (default) or centred, applied at once; *Reset to defaults*
 
 The window grows by itself once so that the whole Settings tab shows without scrolling.
@@ -224,7 +224,7 @@ Rows can be moved only when every kind is shown and the bar is sorted manually.
 | Column | Meaning |
 |---|---|
 | **#** | grip, place in the bar and kind icon. Drag the grip to move the row (manual sorting): the bar follows, and a move in the bar moves the row |
-| **Visible** | show this tag or separator in the bar; unticked, it is hidden, not removed. The box in the column title shows or hides every tag of the list at once (a dash = some shown) |
+| **Visible** | show this tag or separator in the bar; unticked, it is hidden, not removed, and greyed in this list (Settings > Display > Hidden tags opacity). The box in the column title shows or hides every tag of the list at once (a dash = some shown) |
 | **Name** | drawn like the tag in the bar, with its colour and kind icon; type to rename it. For a separator: its title. The column keeps its width when the window is resized: drag its right edge to change it |
 | **Match** | rule tags: `Contains` (plain text), `Glob` (`*` `?` `[abc]`, whole name), `Regex` (full regular expression) |
 | **Not** | rule tags: invert, the tracks that do **not** match |
@@ -304,6 +304,8 @@ Tip: tracks without items are neither MIDI nor audio; use *has an instrument* fo
 - A **default configuration** (Settings > Configuration) gives its tags to every project
   that has no tags yet. Projects that already have tags are not changed.
 - Project templates keep their tags.
+- **Launch with REAPER** writes a small marked block in `Scripts/__startup.lua`; nothing else in that
+  file is changed, and the block is removed when the box is unticked.
 - The tags window keeps its position and size from one opening to the next.
 
 ---
