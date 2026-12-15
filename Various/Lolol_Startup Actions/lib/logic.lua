@@ -228,6 +228,13 @@ local function read_startup_entries()
         own_e.name, own_e.named = "Script: " .. file_name(f) .. own_note, true
       elseif f and other and other_e and not other_e.named then
         other_e.name, other_e.named = "Script: " .. file_name(f), true
+      elseif other and other_e and not other_e.named then
+        -- block that runs an action (no loadfile): its action name and command ID
+        local id = line:gsub("%-%-.*$", ""):match("NamedCommandLookup%s*%(%s*['\"](_[%w_&%.%-]+)['\"]")
+        if id then
+          local n = action_name(id, SEC_MAIN)
+          other_e.name, other_e.ok, other_e.id, other_e.kind, other_e.named = n or id, n ~= nil, id, nil, true
+        end
       end
     end
     -- block comments --[[ ... ]] (or --[==[ ... ]==]) over several lines

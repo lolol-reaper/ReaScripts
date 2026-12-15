@@ -756,9 +756,10 @@ In the **Reaper native startup** tab, the ID column shows the command ID of each
 
 Lolol Startup Actions must be registered in REAPER's native `__startup.lua` file to run automatically at every launch.
 
-- **Add to \_\_startup.lua** adds a short block at the end of the file. A copy of the file is kept first: `__startup (before Lolol_Startup Actions).lua`.
-- **Remove from \_\_startup.lua** asks for confirmation, then takes only that block out. A copy is kept first: `__startup (before removing Lolol_Startup Actions).lua`.
-- The other lines of the file are never changed.
+- **Add to \_\_startup.lua** adds a short block at the end of the file (nothing if it is already active).
+- **Remove from \_\_startup.lua** asks for confirmation, then takes out only the lines from its BEGIN marker to its END marker.
+- The other lines of the file are never changed. A copy of the file is kept before each Add or Remove: `Scripts/__startup (backup Lolol_Startup Actions).lua` (one copy only, replaced each time).
+- If the block is broken (BEGIN without END), nothing is written: a message says to fix `__startup.lua` by hand.
 
 ### SWS startup
 
@@ -793,6 +794,10 @@ Lines are always added at the end; nothing is replaced, and actions already in t
 | Comments of the Reaper native startup tab | `data/startup_comments.ini`, next to the script |
 | Startup block | `Scripts/__startup.lua`, in the REAPER resource folder |
 | This help | `docs/`, next to the script |
+
+## Forum
+
+Questions, bug reports and ideas: https://forum.cockos.com/showthread.php?t=313501
 ]]
 local help_lines = nil
 
@@ -848,23 +853,8 @@ local function draw_help_content(FS)
   end
 end
 
--- Version shown in the Help window: the @version line of the main file, as in Lolol Track Tags
-local header_version = nil
-local function script_version()
-  if header_version then return header_version end
-  header_version = VERSION
-  local f = io.open(SCRIPT_PATH, "rb")
-  if f then
-    for _ = 1, 40 do
-      local line = f:read("*l")
-      if not line then break end
-      local v = line:match("^%-%-%s*@version%s+(%S+)")
-      if v then header_version = v break end
-    end
-    f:close()
-  end
-  return header_version
-end
+-- Version shown in the Help window: VERSION (read from the @version line, see core.lua)
+local function script_version() return VERSION end
 
 -- Dot in the colour of the script, left of the window title (the title starts with
 -- TITLE_PAD spaces to leave room for it)

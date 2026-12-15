@@ -1,6 +1,5 @@
 -- @noindex
 local MODE = ... -- "startup" when called from __startup.lua, nil when run as an action
-local VERSION = "0.9.0"
 
 ----------------------------------------------------------------------------- paths
 local SCRIPT_PATH = debug.getinfo(1, "S").source:gsub("^@", "")
@@ -14,6 +13,21 @@ local EXT         = "Lolol_Startup Actions"
 local BLOCK_BEGIN = "-- Lolol_Startup Actions BEGIN"
 local BLOCK_END   = "-- Lolol_Startup Actions END"
 local SEC_MAIN, SEC_MIDI = 0, 32060
+
+-- Version: only in the @version line of the main file (SCRIPT_PATH), read here
+local VERSION = ""
+do
+  local f = io.open(SCRIPT_PATH, "rb")
+  if f then
+    for _ = 1, 10 do
+      local line = f:read("*l")
+      if not line then break end
+      local v = line:match("^%-%-%s*@version%s+(%S+)")
+      if v then VERSION = v break end
+    end
+    f:close()
+  end
+end
 
 local function norm(p) return (p:gsub("\\", "/")) end
 -- Windows and macOS: file names ignore letter case; Linux: they do not
