@@ -1,11 +1,14 @@
 -- @description Lolol_Launcher (beta)
--- @version 0.9.33
+-- @version 0.9.34
 -- @author Laurent Lamy (lolol)
 -- @provides
 --   [nomain] lib/*.lua
 --   docs/Lolol_Launcher help.md
 --   docs/Lolol_Launcher help.pdf
 -- @changelog
+--   0.9.34 (beta)
+--   + Launch with REAPER: block in Scripts/__startup.lua marked
+--     "-- Lolol_Launcher BEGIN / END", as in the other Lolol scripts (the old block is converted)
 --   0.9.33 (beta)
 --   + Code cleanup: version number only in @version
 --   + Help window: link to the forum thread
