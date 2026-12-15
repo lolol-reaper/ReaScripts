@@ -189,6 +189,10 @@ Removing a line only changes the Lolol_Launcher list: REAPER's File > Recent pro
 | Settings, window layout | REAPER ExtState, section Lolol_Launcher |
 | Favorites, removed lines | data/state.lua, next to the script |
 | This help | docs/, next to the script |
+
+## Forum
+
+Questions, bug reports and ideas: https://forum.cockos.com/showthread.php?p=2981527#post2981527
 ]]
 
 local help_lines
