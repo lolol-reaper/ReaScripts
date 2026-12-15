@@ -1,11 +1,14 @@
 -- @description Lolol_Launcher (beta)
--- @version 0.9.32
+-- @version 0.9.33
 -- @author Laurent Lamy (lolol)
 -- @provides
 --   [nomain] lib/*.lua
 --   docs/Lolol_Launcher help.md
 --   docs/Lolol_Launcher help.pdf
 -- @changelog
+--   0.9.33 (beta)
+--   + Code cleanup: version number only in @version
+--   + Help window: link to the forum thread
 --   0.9.32 (beta)
 --   + Code cleanup
 --   0.9.31 (beta)
