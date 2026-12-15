@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<index version="1" name="Lolol" commit="be1ae7a1a5484c8af7ac37ffd95910f505226eff">
+<index version="1" name="Lolol" commit="7929320e75f63d2b0781b26cadfcaf8761ab013a">
   <category name="Track/Lolol_Track Tags">
     <reapack name="Lolol_Track Tags.lua" type="script" desc="Lolol_Track Tags (beta)">
       <metadata>
@@ -248,6 +248,7 @@
 }
 ]]></description>
         <link rel="website" href="https://github.com/lolol-reaper/ReaScripts">Repository</link>
+        <link rel="website" href="https://forum.cockos.com/showthread.php?p=2981527#post2981527">Forum thread</link>
         <link rel="donation" href="https://ko-fi.com/laurentlamy">Ko-fi</link>
       </metadata>
       <version name="0.9" author="Laurent Lamy (lolol)" time="2026-12-15T16:38:13Z">
@@ -261,6 +262,20 @@
         <source file="lib/window.lua">https://github.com/lolol-reaper/ReaScripts/raw/3bcf673323f3cb6cdb6cb15d1a77a8f9d8c644c7/Various/Lolol_Launcher/lib/window.lua</source>
         <source file="docs/Lolol_Launcher help.md">https://github.com/lolol-reaper/ReaScripts/raw/3bcf673323f3cb6cdb6cb15d1a77a8f9d8c644c7/Various/Lolol_Launcher/docs/Lolol_Launcher%20help.md</source>
         <source file="docs/Lolol_Launcher help.pdf">https://github.com/lolol-reaper/ReaScripts/raw/3bcf673323f3cb6cdb6cb15d1a77a8f9d8c644c7/Various/Lolol_Launcher/docs/Lolol_Launcher%20help.pdf</source>
+      </version>
+      <version name="0.9.1" author="Laurent Lamy (lolol)" time="2026-12-15T18:52:46Z">
+        <changelog><![CDATA[0.9.1 (beta)
++ Link to the forum thread
+0.9 (beta)
++ First public version]]></changelog>
+        <source main="main">https://github.com/lolol-reaper/ReaScripts/raw/7929320e75f63d2b0781b26cadfcaf8761ab013a/Various/Lolol_Launcher/Lolol_Launcher.lua</source>
+        <source file="lib/core.lua">https://github.com/lolol-reaper/ReaScripts/raw/7929320e75f63d2b0781b26cadfcaf8761ab013a/Various/Lolol_Launcher/lib/core.lua</source>
+        <source file="lib/logic.lua">https://github.com/lolol-reaper/ReaScripts/raw/7929320e75f63d2b0781b26cadfcaf8761ab013a/Various/Lolol_Launcher/lib/logic.lua</source>
+        <source file="lib/theme.lua">https://github.com/lolol-reaper/ReaScripts/raw/7929320e75f63d2b0781b26cadfcaf8761ab013a/Various/Lolol_Launcher/lib/theme.lua</source>
+        <source file="lib/widgets.lua">https://github.com/lolol-reaper/ReaScripts/raw/7929320e75f63d2b0781b26cadfcaf8761ab013a/Various/Lolol_Launcher/lib/widgets.lua</source>
+        <source file="lib/window.lua">https://github.com/lolol-reaper/ReaScripts/raw/7929320e75f63d2b0781b26cadfcaf8761ab013a/Various/Lolol_Launcher/lib/window.lua</source>
+        <source file="docs/Lolol_Launcher help.md">https://github.com/lolol-reaper/ReaScripts/raw/7929320e75f63d2b0781b26cadfcaf8761ab013a/Various/Lolol_Launcher/docs/Lolol_Launcher%20help.md</source>
+        <source file="docs/Lolol_Launcher help.pdf">https://github.com/lolol-reaper/ReaScripts/raw/7929320e75f63d2b0781b26cadfcaf8761ab013a/Various/Lolol_Launcher/docs/Lolol_Launcher%20help.pdf</source>
       </version>
     </reapack>
   </category>
