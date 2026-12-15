@@ -1,4 +1,3 @@
--- @noindex
 ----------------------------------------------------------------------------- modals
 local function open_modal(m) S.modal = m end
 
@@ -627,6 +626,12 @@ function draw_settings_sws(FS)
     tooltip("Previous action: " .. (prev_name ~= "" and prev_name or prev_id) .. "\n"
          .. "Copies its ID and opens " .. SWS_SET_NAME .. ": paste the ID (Ctrl+V) and confirm.")
     ImGui.TextColored(ctx, rgba(COL_DIM), "Previous SWS startup action: " .. (prev_name ~= "" and prev_name or prev_id))
+    ImGui.SameLine(ctx)
+    if ImGui.SmallButton(ctx, "Forget##swsprev") then
+      reaper.DeleteExtState(EXT, "sws_prev_id", true)
+      reaper.DeleteExtState(EXT, "sws_prev_name", true)
+    end
+    tooltip("Forget this action: the Restore button and this line go away")
   end
 end
 
@@ -860,12 +865,28 @@ local function script_version()
   return header_version
 end
 
+-- Dot in the colour of the script, left of the window title (the title starts with
+-- TITLE_PAD spaces to leave room for it)
+local TITLE_PAD = "     "
+local function title_dot()
+  local dl = ImGui.GetWindowDrawList(ctx)
+  local wx, wy = ImGui.GetWindowPos(ctx)
+  local ww = ImGui.GetWindowSize(ctx)
+  local th = ImGui.GetFrameHeight(ctx)
+  local px = ImGui.GetStyleVar(ctx, ImGui.StyleVar_FramePadding)
+  local r = math.floor(ImGui.GetFontSize(ctx) * 0.3 + 0.5)
+  ImGui.DrawList_PushClipRect(dl, wx, wy, wx + ww, wy + th, false) -- the title bar is outside the content
+  ImGui.DrawList_AddCircleFilled(dl, wx + px + r + 1, wy + th * 0.5, r, rgba(UI.ACCENT))
+  ImGui.DrawList_PopClipRect(dl)
+end
+
 local function draw_help_window(FS)
   if not S.help_open then return end
   ImGui.SetNextWindowSize(ctx, FS * 38, FS * 42, ImGui.Cond_Appearing)
   ImGui.SetNextWindowSizeConstraints(ctx, FS * 24, FS * 16, 1e6, 1e6)
-  local visible, open = ImGui.Begin(ctx, "Lolol Startup Actions Help##lsa_help", true, ImGui.WindowFlags_NoCollapse)
+  local visible, open = ImGui.Begin(ctx, TITLE_PAD .. "Lolol Startup Actions Help###lsa_help", true, ImGui.WindowFlags_NoCollapse)
   if visible then
+    title_dot()
     local ok, err = xpcall(function()
       ImGui.BeginDisabled(ctx, not file_exists(HELP_PDF))
       if ImGui.Button(ctx, "Open PDF") then open_folder(HELP_PDF) end
@@ -994,12 +1015,13 @@ local function loop()
   LAYOUT.before_begin(FS) -- kept position and size, first frame only
   -- minimum size: what the rows of the previous frame needed (see NEED)
   ImGui.SetNextWindowSizeConstraints(ctx, math.max(FS * 30, NEED.last_w), math.max(FS * 18, NEED.last_h), 1e6, 1e6)
-  local visible, open = ImGui.Begin(ctx, "Lolol Startup Actions", true,
+  local visible, open = ImGui.Begin(ctx, TITLE_PAD .. "Lolol Startup Actions###lsa_main", true,
     ImGui.WindowFlags_NoScrollbar | ImGui.WindowFlags_NoScrollWithMouse | ImGui.WindowFlags_NoCollapse)
   if visible then
     NEED.start_frame()
     LAYOUT.after_begin()
     UI.top_band()
+    title_dot()
     handle_keys()
     if ImGui.IsWindowHovered(ctx, ImGui.HoveredFlags_ChildWindows) and ImGui.IsKeyDown(ctx, ImGui.Mod_Ctrl) then
       local wheel = ImGui.GetMouseWheel(ctx)
