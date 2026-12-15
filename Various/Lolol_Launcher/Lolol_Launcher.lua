@@ -1,11 +1,13 @@
 -- @description Lolol_Launcher (beta)
--- @version 0.9.3
+-- @version 0.9.31
 -- @author Laurent Lamy (lolol)
 -- @provides
 --   [nomain] lib/*.lua
 --   docs/Lolol_Launcher help.md
 --   docs/Lolol_Launcher help.pdf
 -- @changelog
+--   0.9.31 (beta)
+--   + Help shows the installed version
 --   0.9.3 (beta)
 --   + Fix version shown in Help
 --   0.9.2 (beta)
@@ -55,5 +57,19 @@ if not pcall(function() return require("imgui")("0.10") end) then need_imgui() r
 
 -- lib/core, logic, widgets and window register their modules; theme.lua is the shared Lolol theme
 for _, f in ipairs({ "core", "logic", "widgets", "window" }) do require(f) end
+
+-- version shown in Help = @version of this file (the one ReaPack installs)
+do
+  local f = io.open(debug.getinfo(1, "S").source:gsub("^@", ""), "r")
+  if f then
+    for _ = 1, 10 do
+      local line = f:read("l")
+      if not line then break end
+      local v = line:match("^%-%-%s*@version%s+(%S+)")
+      if v then require("config").VERSION = v break end
+    end
+    f:close()
+  end
+end
 local App = require("app")
 App.run(SCRIPT_DIR)
