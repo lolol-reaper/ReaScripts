@@ -1,15 +1,18 @@
 -- @description Lolol_Launcher (beta)
--- @version 0.9
+-- @version 0.9.1
 -- @author Laurent Lamy (lolol)
 -- @provides
 --   [nomain] lib/*.lua
 --   docs/Lolol_Launcher help.md
 --   docs/Lolol_Launcher help.pdf
 -- @changelog
+--   0.9.1 (beta)
+--   + Link to the forum thread
 --   0.9 (beta)
 --   + First public version
 -- @links
 --   Repository https://github.com/lolol-reaper/ReaScripts
+--   Forum thread https://forum.cockos.com/showthread.php?p=2981527#post2981527
 -- @donation Ko-fi https://ko-fi.com/laurentlamy
 -- @about
 --   # Lolol_Launcher (beta)
