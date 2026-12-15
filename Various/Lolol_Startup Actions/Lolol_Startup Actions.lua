@@ -1,11 +1,18 @@
 -- @description Lolol_Startup Actions (beta)
--- @version 0.9.4
+-- @version 0.9.5
 -- @author Laurent Lamy (lolol)
 -- @provides
 --   [nomain] lib/*.lua
 --   docs/Lolol_Startup Actions help.md
 --   docs/Lolol_Startup Actions help.pdf
 -- @changelog
+--   0.9.5 (beta)
+--   + __startup.lua is touched as little as possible: Add only appends this script's block
+--     (nothing if it is already active); Remove only cuts the lines from its exact BEGIN to
+--     END markers. Every other byte stays as it was; nothing else is ever "repaired"
+--   + Broken block (BEGIN without END): nothing is written, a message says to fix it by hand
+--   + One backup only, replaced before each Add / Remove:
+--     Scripts/__startup (backup Lolol_Startup Actions).lua (the dated copies of 0.9.4 are deleted)
 --   0.9.4 (beta)
 --   + Fix: Add to __startup.lua could empty the file when its lines end with several
 --     carriage returns (\r\r\n); every kind of line ending is now read correctly
