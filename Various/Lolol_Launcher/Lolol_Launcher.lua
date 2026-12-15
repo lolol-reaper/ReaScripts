@@ -1,11 +1,13 @@
 -- @description Lolol_Launcher (beta)
--- @version 0.9.31
+-- @version 0.9.32
 -- @author Laurent Lamy (lolol)
 -- @provides
 --   [nomain] lib/*.lua
 --   docs/Lolol_Launcher help.md
 --   docs/Lolol_Launcher help.pdf
 -- @changelog
+--   0.9.32 (beta)
+--   + Code cleanup
 --   0.9.31 (beta)
 --   + Help shows the installed version
 --   0.9.3 (beta)
@@ -60,6 +62,7 @@ for _, f in ipairs({ "core", "logic", "widgets", "window" }) do require(f) end
 
 -- version shown in Help = @version of this file (the one ReaPack installs)
 do
+  require("config").VERSION = ""
   local f = io.open(debug.getinfo(1, "S").source:gsub("^@", ""), "r")
   if f then
     for _ = 1, 10 do
