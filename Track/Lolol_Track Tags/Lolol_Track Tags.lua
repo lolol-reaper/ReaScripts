@@ -1,5 +1,5 @@
 -- @description Lolol_Track Tags (beta)
--- @version 0.9.32
+-- @version 0.9.33
 -- @author Laurent Lamy (lolol), based on spk77 Track Tags
 -- @provides
 --   resources/tt_uncollapse.png
@@ -16,6 +16,9 @@
 --   lib/theme.lua
 --   lib/LICENSE-AutoColor.txt
 -- @changelog
+--   0.9.33 (beta)
+--   + Launch with REAPER: block in Scripts/__startup.lua marked
+--     "-- Lolol_Track Tags BEGIN / END", as in the other Lolol scripts (the old block is converted)
 --   0.9.32 (beta)
 --   + Settings > Behaviour: Launch with REAPER (a few lines in Scripts/__startup.lua)
 --   + Settings > Display: Hidden tags opacity (Tags tab)
@@ -4358,8 +4361,11 @@ end
 
 -- "Launch with REAPER": a small marked block in Scripts/__startup.lua that runs this script
 -- when REAPER starts. Nothing else in __startup.lua is touched.
-TTL.START_BEGIN = "-- >>> Lolol Track Tags (added by the script, do not edit)"
-TTL.START_END   = "-- <<< Lolol Track Tags"
+TTL.START_BEGIN = "-- Lolol_Track Tags BEGIN"     -- same markers as the other Lolol scripts
+TTL.START_END   = "-- Lolol_Track Tags END"
+-- markers of 0.9.32 and older, still recognised (and replaced, see TTL.startup_migrate)
+TTL.OLD_BEGIN = "-- >>> Lolol Track Tags (added by the script, do not edit)"
+TTL.OLD_END   = "-- <<< Lolol Track Tags"
 function TTL.startup_file()
   local sep = package.config:sub(1, 1)
   return reaper.GetResourcePath() .. sep .. "Scripts" .. sep .. "__startup.lua"
@@ -4368,15 +4374,29 @@ function TTL.startup_read()
   local fh = io.open(TTL.startup_file(), "r"); if not fh then return "" end
   local txt = fh:read("a"); fh:close(); return txt or ""
 end
-function TTL.startup_enabled() return TTL.startup_read():find(TTL.START_BEGIN, 1, true) ~= nil end
+function TTL.startup_enabled()
+  local txt = TTL.startup_read()
+  return txt:find(TTL.START_BEGIN, 1, true) ~= nil or txt:find(TTL.OLD_BEGIN, 1, true) ~= nil
+end
+-- Block written with the old markers: only its two marker lines are replaced
+function TTL.startup_migrate()
+  local txt = TTL.startup_read()
+  local a, a2 = txt:find(TTL.OLD_BEGIN, 1, true); if not a then return end
+  local b, b2 = txt:find(TTL.OLD_END, a2 + 1, true); if not b then return end
+  txt = txt:sub(1, a - 1) .. TTL.START_BEGIN .. txt:sub(a2 + 1, b - 1) .. TTL.START_END .. txt:sub(b2 + 1)
+  local fh = io.open(TTL.startup_file(), "w"); if not fh then return end
+  fh:write(txt); fh:close()
+end
 function TTL.startup_set(on)
   local txt = TTL.startup_read()
-  local a = txt:find(TTL.START_BEGIN, 1, true)
-  if a then
-    local _, b = txt:find(TTL.START_END, a, true)
-    if b then
-      if txt:sub(b + 1, b + 1) == "\n" then b = b + 1 end
-      txt = txt:sub(1, a - 1) .. txt:sub(b + 1)
+  for _, m in ipairs({ { TTL.START_BEGIN, TTL.START_END }, { TTL.OLD_BEGIN, TTL.OLD_END } }) do
+    local a = txt:find(m[1], 1, true)
+    if a then
+      local _, b = txt:find(m[2], a, true)
+      if b then
+        if txt:sub(b + 1, b + 1) == "\n" then b = b + 1 end
+        txt = txt:sub(1, a - 1) .. txt:sub(b + 1)
+      end
     end
   end
   if on then
@@ -4392,6 +4412,9 @@ function TTL.startup_set(on)
   fh:write(txt); fh:close()
   return true
 end
+
+-- once, when the script starts (TTL exists from here on)
+TTL.startup_migrate()
 
 
 -- Minimum window size, like Lolol_Startup Actions
