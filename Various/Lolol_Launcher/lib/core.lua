@@ -10,7 +10,6 @@ package.preload["config"] = function(...)
 local Config = {}
 
 Config.NAME     = "Lolol Launcher"
-Config.VERSION  = "0.9.3"
 Config.FONT_SIZE = 13            -- same text size as the other Lolol scripts
 Config.ACCENT    = 0x5B8DEF      -- colour of this script (band at the top, selected tab), see lib/theme.lua
 Config.RECENT_MIN, Config.RECENT_MAX = 10, 50
