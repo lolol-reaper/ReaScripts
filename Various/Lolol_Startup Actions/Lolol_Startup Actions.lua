@@ -1,11 +1,14 @@
 -- @description Lolol_Startup Actions (beta)
--- @version 0.9.1
+-- @version 0.9.2
 -- @author Laurent Lamy (lolol)
 -- @provides
 --   [nomain] lib/*.lua
 --   docs/Lolol_Startup Actions help.md
 --   docs/Lolol_Startup Actions help.pdf
 -- @changelog
+--   0.9.2 (beta)
+--   + Turquoise dot left of the window titles
+--   + Settings > SWS startup: Forget button for the previous SWS startup action
 --   0.9.1 (beta)
 --   + First public version
 -- @links
