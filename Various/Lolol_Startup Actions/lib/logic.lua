@@ -58,29 +58,37 @@ local function block_start(line)
       or (t:match("^local chunk = loadfile%(") and t:find("Lolol_Startup Actions", 1, true))
 end
 
--- Every copy of this script's block taken out (active or commented out, whole or broken);
--- every other line stays as it is. Returns the lines left and how many copies were taken out.
-local function strip_blocks(text)
-  local out, n, skipping = {}, 0, false
-  for _, line in ipairs(split_lines(text)) do
-    if not skipping and block_start(line) then
-      skipping, n = true, n + 1
-      if out[#out] and out[#out]:match("^%s*$") then out[#out] = nil end -- empty line written before it
-    end
-    if skipping then
-      local t = line:gsub("^%s*%-*%s*", "")
-      if t:find("Lolol_Startup Actions END", 1, true) then skipping = false
-      elseif not block_part(line) then skipping = false out[#out + 1] = line end
-    else
-      out[#out + 1] = line
-    end
+-- This script's active blocks (exact BEGIN ... END marker lines), cut byte for byte with
+-- their own line endings. Nothing else is touched: commented-out copies, broken blocks or
+-- any other oddity stay as they are. Returns the text left and the number of blocks cut,
+-- or nil and the reason (BEGIN without END: nothing is cut).
+local function is_marker(line, marker)
+  return (line:gsub("^%s+", ""):gsub("%s+$", "")) == marker
+end
+local function cut_blocks(text)
+  local out, n, inside, pos = {}, 0, false, 1
+  while pos <= #text do
+    -- one line: its text, then its own ending (\n, \r\n, \r, or \r piled before \n)
+    local line, ending = text:match("^([^\r\n]*)(\r*\n?)", pos)
+    if #line + #ending == 0 then break end
+    local stop = pos + #line + #ending
+    if not inside and is_marker(line, BLOCK_BEGIN) then inside, n = true, n + 1 end
+    if not inside then out[#out + 1] = text:sub(pos, stop - 1) end
+    if inside and is_marker(line, BLOCK_END) then inside = false end
+    pos = stop
   end
-  return out, n
+  if inside then
+    return nil, "Nothing written: a \"" .. BLOCK_BEGIN .. "\" line has no \"" .. BLOCK_END
+             .. "\" line after it.\nPlease fix __startup.lua by hand."
+  end
+  return table.concat(out), n
 end
 
 local function eol_of(text)
-  if text and text:find("\r\n", 1, true) then return "\r\n" end
-  if not text and reaper.GetOS():match("^Win") then return "\r\n" end
+  local e = text and text:match("[^\r\n]*(\r*\n)")
+  if e then return e:find("\r", 1, true) and "\r\n" or "\n" end
+  if text and text:find("\r", 1, true) then return "\r" end
+  if reaper.GetOS():match("^Win") then return "\r\n" end
   return "\n"
 end
 
@@ -106,7 +114,7 @@ local function lost_line(old, new)
   return nil
 end
 
--- Write __startup.lua: dated copy of the old file first, then a check that no line of other
+-- Write __startup.lua: copy of the old file first, then a check that no line of other
 -- scripts is lost. Returns true, or false and the reason.
 local function write_startup(text, old, why)
   if old then
@@ -114,11 +122,23 @@ local function write_startup(text, old, why)
     if lost then
       return false, "Nothing written: __startup.lua would lose this line (and maybe others):\n" .. lost
     end
-    local bak_name = "__startup (before " .. why .. " " .. os.date("%Y-%m-%d %H-%M-%S") .. ").lua"
+    -- one copy only, replaced before each Add / Remove
+    local bak_name = "__startup (backup Lolol_Startup Actions).lua"
     local fb, err = io.open(RES .. "/Scripts/" .. bak_name, "wb")
     if not fb then return false, "Nothing written: could not make the copy " .. bak_name .. "\n" .. tostring(err) end
     fb:write(old)
     fb:close()
+    -- the dated copies made by 0.9.4 (only those exact names)
+    local dir, dated, i = RES .. "/Scripts", {}, 0
+    reaper.EnumerateFiles(dir, -1)
+    while true do
+      local f = reaper.EnumerateFiles(dir, i)
+      if not f then break end
+      local kind = f:match("^__startup %(before (%a+) %d%d%d%d%-%d%d%-%d%d %d%d%-%d%d%-%d%d%)%.lua$")
+      if kind == "Add" or kind == "Remove" then dated[#dated + 1] = dir .. "/" .. f end
+      i = i + 1
+    end
+    for _, path in ipairs(dated) do os.remove(path) end
   end
   local f, err = io.open(STARTUP_LUA, "wb")
   if not f then
@@ -129,29 +149,37 @@ local function write_startup(text, old, why)
   return true
 end
 
--- Add this script's block at the end of __startup.lua: one copy only (older or commented-out
--- copies are taken out first). Returns true, or false and the reason.
+-- Add this script's block at the end of __startup.lua. Nothing else is changed: the block is
+-- only appended (with the file's own line ending). If the file already runs this script,
+-- nothing is written. Returns true, or false and the reason.
 local function install_startup_block()
   local old = read_file(STARTUP_LUA)
+  if old and is_registered(old) then return true end
   local eol = eol_of(old)
-  local lines = old and strip_blocks(old) or {}
-  while #lines > 0 and lines[#lines]:match("^%s*$") do lines[#lines] = nil end
-  if #lines > 0 then lines[#lines + 1] = "" end
-  lines[#lines + 1] = startup_block_text():gsub("\n", eol)
-  local ok, why = write_startup(table.concat(lines, eol) .. eol, old, "Add")
+  local text = old or ""
+  if text ~= "" and not text:match("[\r\n]$") then text = text .. eol end -- last line had no ending
+  text = text .. startup_block_text():gsub("\n", eol) .. eol
+  if old and text:sub(1, #old) ~= old then return false, "Nothing written: internal check failed." end
+  if not is_registered(text) then return false, "Nothing written: internal check failed." end
+  local ok, why = write_startup(text, old, "Add")
   if not ok then return false, why end
   if not startup_has_block() then return false, "__startup.lua was written, but the block is not found when it is read again." end
   return true
 end
 
--- Take every copy of this script's block out of __startup.lua; every other line stays.
--- Returns true, or false and the reason.
+-- Take this script's active block(s) out of __startup.lua: only the lines from its exact
+-- BEGIN marker to its END marker are cut; every other byte stays. Returns true, or false
+-- and the reason (nothing is written when the block cannot be cut cleanly).
 local function remove_startup_block()
   local old = read_file(STARTUP_LUA)
   if not old then return true end
-  local lines, n = strip_blocks(old)
-  if n == 0 then return true end
-  local text = #lines > 0 and (table.concat(lines, eol_of(old)) .. eol_of(old)) or ""
+  local text, n = cut_blocks(old)
+  if not text then return false, n end
+  if n == 0 and not is_registered(old) then return true end
+  if is_registered(text) then
+    return false, "Nothing written: __startup.lua runs this script outside of its "
+               .. "BEGIN / END markers.\nPlease remove those lines by hand."
+  end
   local ok, why = write_startup(text, old, "Remove")
   if not ok then return false, why end
   if startup_has_block() then return false, "The block is still found in __startup.lua after removing it." end
