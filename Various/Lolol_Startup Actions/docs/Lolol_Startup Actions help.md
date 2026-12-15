@@ -55,9 +55,10 @@ In the **Reaper native startup** tab, the ID column shows the command ID of each
 
 Lolol_Startup Actions must be registered in REAPER's native `__startup.lua` file to run automatically at every launch.
 
-- **Add to \_\_startup.lua** adds a short block at the end of the file. A copy of the file is kept first: `__startup (before Lolol_Startup Actions).lua`.
-- **Remove from \_\_startup.lua** asks for confirmation, then takes only that block out. A copy is kept first: `__startup (before removing Lolol_Startup Actions).lua`.
-- The other lines of the file are never changed.
+- **Add to \_\_startup.lua** adds a short block at the end of the file (nothing if it is already active).
+- **Remove from \_\_startup.lua** asks for confirmation, then takes out only the lines from its BEGIN marker to its END marker.
+- The other lines of the file are never changed. A copy of the file is kept before each Add or Remove: `Scripts/__startup (backup Lolol_Startup Actions).lua` (one copy only, replaced each time).
+- If the block is broken (BEGIN without END), nothing is written: a message says to fix `__startup.lua` by hand.
 
 ### SWS startup
 
@@ -92,3 +93,7 @@ Lines are always added at the end; nothing is replaced, and actions already in t
 | Comments of the Reaper native startup tab | `data/startup_comments.ini`, next to the script |
 | Startup block | `Scripts/__startup.lua`, in the REAPER resource folder |
 | This help | `docs/`, next to the script |
+
+## Forum
+
+Questions, bug reports and ideas: https://forum.cockos.com/showthread.php?t=313501
