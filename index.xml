@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<index version="1" name="Lolol" commit="6586991408ef2538949d309ffb418b0473afc5d6">
+<index version="1" name="Lolol" commit="ad423e597a22bb467b45e7f3895a2b0f10526b33">
   <category name="Track/Lolol_Track Tags">
     <reapack name="Lolol_Track Tags.lua" type="script" desc="Lolol_Track Tags (beta)">
       <metadata>
@@ -227,6 +227,60 @@
         <source file="lib/theme.lua">https://github.com/lolol-reaper/ReaScripts/raw/be1ae7a1a5484c8af7ac37ffd95910f505226eff/Track/Lolol_Track%20Tags/lib/theme.lua</source>
         <source file="lib/LICENSE-AutoColor.txt">https://github.com/lolol-reaper/ReaScripts/raw/be1ae7a1a5484c8af7ac37ffd95910f505226eff/Track/Lolol_Track%20Tags/lib/LICENSE-AutoColor.txt</source>
       </version>
+      <version name="0.9.33" author="Laurent Lamy (lolol), based on spk77 Track Tags" time="2026-12-15T20:53:28Z">
+        <changelog><![CDATA[0.9.33 (beta)
++ Launch with REAPER: block in Scripts/__startup.lua marked
+  "-- Lolol_Track Tags BEGIN / END", as in the other Lolol scripts (the old block is converted)
+0.9.32 (beta)
++ Settings > Behaviour: Launch with REAPER (a few lines in Scripts/__startup.lua)
++ Settings > Display: Hidden tags opacity (Tags tab)
++ Tags and Help windows in the Lolol look: orange dot in the title, orange band at the top,
+  orange selected tab, other tabs dimmed, column titles as in the other Lolol scripts
++ Colour swatches: thin edge, so they stay visible on any background; the bar colour
+  swatch is the size of a tick box
++ "Show in this list" aligned with its tick boxes
+0.9.31 (beta)
++ Tags window: ONE "Tags" tab for every tag and separator of the bar, in the bar order.
+  "Show in this list": Rule tags / Selection tags / Folder tags
++ Add buttons: + Rule tag, + Selection tag, + Folder tags, + Separator (under the selected
+  row); "Remove selected" button (also the Delete key)
++ Rows can be moved (drag the grip, manual sorting); the bar follows, and the reverse
++ Several rows can be selected and edited together; row menu (right-click or ...):
+  select the tracks, duplicate, copy as selection tag, update, remove
++ Name column: drawn like the tag in the bar; it keeps its width when the window is
+  resized (drag its edge to change it), only Pattern / Tracks follows the window
++ Tracks of the selection and folder tags in a greyed field (set automatically)
++ Colour column: a colour of its own for any tag, or back to the colour of its tracks
++ Separators: a Visible box in the Tags window; "Remove all separators" removed from the
+  bar menu (select them in the Tags window and remove them there)
++ Match modes: Contains / Glob / Regex
++ Tag names on the left of the bar buttons (new default); Settings > Buttons > Tag text in
+  the bar: Left / Centred
++ Menus: New tag > Rule tag... / Selection tag / Folder tags; tag menu: "Update from the
+  selected tracks", "Edit rule..."
++ One undo history for the window and the bar (Undo / Redo, Ctrl+Z / Ctrl+Shift+Z)
++ Default configuration (Settings > Configuration): its tags are given to every project
+  that has no tags yet
++ Moving tags needs manual sorting: the bar no longer switches to it by itself
++ Duplicates are named "DRUMS 2", "DRUMS 3"...
++ Faster and lighter with many tags and tracks; unused code removed
+# Fix: the + track button (and a tag) could stop answering clicks when a hidden folder tag
+  had been at the same place in the bar]]></changelog>
+        <source main="main">https://github.com/lolol-reaper/ReaScripts/raw/50163ac7fef4bb906997c1b842b996349ac60f79/Track/Lolol_Track%20Tags/Lolol_Track%20Tags.lua</source>
+        <source file="resources/tt_uncollapse.png">https://github.com/lolol-reaper/ReaScripts/raw/50163ac7fef4bb906997c1b842b996349ac60f79/Track/Lolol_Track%20Tags/resources/tt_uncollapse.png</source>
+        <source file="resources/tt_collapse.png">https://github.com/lolol-reaper/ReaScripts/raw/50163ac7fef4bb906997c1b842b996349ac60f79/Track/Lolol_Track%20Tags/resources/tt_collapse.png</source>
+        <source file="resources/tt_minimize.png">https://github.com/lolol-reaper/ReaScripts/raw/50163ac7fef4bb906997c1b842b996349ac60f79/Track/Lolol_Track%20Tags/resources/tt_minimize.png</source>
+        <source file="resources/tt_settings.png">https://github.com/lolol-reaper/ReaScripts/raw/50163ac7fef4bb906997c1b842b996349ac60f79/Track/Lolol_Track%20Tags/resources/tt_settings.png</source>
+        <source file="resources/tt_type_rule.png">https://github.com/lolol-reaper/ReaScripts/raw/50163ac7fef4bb906997c1b842b996349ac60f79/Track/Lolol_Track%20Tags/resources/tt_type_rule.png</source>
+        <source file="resources/tt_type_selection.png">https://github.com/lolol-reaper/ReaScripts/raw/50163ac7fef4bb906997c1b842b996349ac60f79/Track/Lolol_Track%20Tags/resources/tt_type_selection.png</source>
+        <source file="resources/tt_type_folder.png">https://github.com/lolol-reaper/ReaScripts/raw/50163ac7fef4bb906997c1b842b996349ac60f79/Track/Lolol_Track%20Tags/resources/tt_type_folder.png</source>
+        <source file="docs/Lolol_Track Tags help.md">https://github.com/lolol-reaper/ReaScripts/raw/50163ac7fef4bb906997c1b842b996349ac60f79/Track/Lolol_Track%20Tags/docs/Lolol_Track%20Tags%20help.md</source>
+        <source file="docs/Lolol_Track Tags help.pdf">https://github.com/lolol-reaper/ReaScripts/raw/50163ac7fef4bb906997c1b842b996349ac60f79/Track/Lolol_Track%20Tags/docs/Lolol_Track%20Tags%20help.pdf</source>
+        <source file="lib/regex.lua">https://github.com/lolol-reaper/ReaScripts/raw/50163ac7fef4bb906997c1b842b996349ac60f79/Track/Lolol_Track%20Tags/lib/regex.lua</source>
+        <source file="lib/matcher.lua">https://github.com/lolol-reaper/ReaScripts/raw/50163ac7fef4bb906997c1b842b996349ac60f79/Track/Lolol_Track%20Tags/lib/matcher.lua</source>
+        <source file="lib/theme.lua">https://github.com/lolol-reaper/ReaScripts/raw/50163ac7fef4bb906997c1b842b996349ac60f79/Track/Lolol_Track%20Tags/lib/theme.lua</source>
+        <source file="lib/LICENSE-AutoColor.txt">https://github.com/lolol-reaper/ReaScripts/raw/50163ac7fef4bb906997c1b842b996349ac60f79/Track/Lolol_Track%20Tags/lib/LICENSE-AutoColor.txt</source>
+      </version>
     </reapack>
   </category>
   <category name="Various/Lolol_Launcher">
@@ -378,6 +432,34 @@
         <source file="docs/Lolol_Launcher help.md">https://github.com/lolol-reaper/ReaScripts/raw/6586991408ef2538949d309ffb418b0473afc5d6/Various/Lolol_Launcher/docs/Lolol_Launcher%20help.md</source>
         <source file="docs/Lolol_Launcher help.pdf">https://github.com/lolol-reaper/ReaScripts/raw/6586991408ef2538949d309ffb418b0473afc5d6/Various/Lolol_Launcher/docs/Lolol_Launcher%20help.pdf</source>
       </version>
+      <version name="0.9.34" author="Laurent Lamy (lolol)" time="2026-12-15T20:55:50Z">
+        <changelog><![CDATA[0.9.34 (beta)
++ Launch with REAPER: block in Scripts/__startup.lua marked
+  "-- Lolol_Launcher BEGIN / END", as in the other Lolol scripts (the old block is converted)
+0.9.33 (beta)
++ Code cleanup: version number only in @version
++ Help window: link to the forum thread
+0.9.32 (beta)
++ Code cleanup
+0.9.31 (beta)
++ Help shows the installed version
+0.9.3 (beta)
++ Fix version shown in Help
+0.9.2 (beta)
++ Help files without version number
+0.9.1 (beta)
++ Link to the forum thread
+0.9 (beta)
++ First public version]]></changelog>
+        <source main="main">https://github.com/lolol-reaper/ReaScripts/raw/ad423e597a22bb467b45e7f3895a2b0f10526b33/Various/Lolol_Launcher/Lolol_Launcher.lua</source>
+        <source file="lib/core.lua">https://github.com/lolol-reaper/ReaScripts/raw/ad423e597a22bb467b45e7f3895a2b0f10526b33/Various/Lolol_Launcher/lib/core.lua</source>
+        <source file="lib/logic.lua">https://github.com/lolol-reaper/ReaScripts/raw/ad423e597a22bb467b45e7f3895a2b0f10526b33/Various/Lolol_Launcher/lib/logic.lua</source>
+        <source file="lib/theme.lua">https://github.com/lolol-reaper/ReaScripts/raw/ad423e597a22bb467b45e7f3895a2b0f10526b33/Various/Lolol_Launcher/lib/theme.lua</source>
+        <source file="lib/widgets.lua">https://github.com/lolol-reaper/ReaScripts/raw/ad423e597a22bb467b45e7f3895a2b0f10526b33/Various/Lolol_Launcher/lib/widgets.lua</source>
+        <source file="lib/window.lua">https://github.com/lolol-reaper/ReaScripts/raw/ad423e597a22bb467b45e7f3895a2b0f10526b33/Various/Lolol_Launcher/lib/window.lua</source>
+        <source file="docs/Lolol_Launcher help.md">https://github.com/lolol-reaper/ReaScripts/raw/ad423e597a22bb467b45e7f3895a2b0f10526b33/Various/Lolol_Launcher/docs/Lolol_Launcher%20help.md</source>
+        <source file="docs/Lolol_Launcher help.pdf">https://github.com/lolol-reaper/ReaScripts/raw/ad423e597a22bb467b45e7f3895a2b0f10526b33/Various/Lolol_Launcher/docs/Lolol_Launcher%20help.pdf</source>
+      </version>
     </reapack>
   </category>
   <category name="Various/Lolol_Startup Actions">
@@ -394,13 +476,14 @@
 {\pard \ql \f0 \sa0 \li360 \fi-360 \bullet \tx360\tab Midi tab: actions run the first time a MIDI editor opens in the session.\par}
 {\pard \ql \f0 \sa0 \li360 \fi-360 \bullet \tx360\tab Presets (for example Home and Stage), one file each in the presets folder, easy to copy from one computer to another. Each computer chooses the preset it runs at startup.\par}
 {\pard \ql \f0 \sa0 \li360 \fi-360 \bullet \tx360\tab Reaper native startup tab: shows, read-only, what Scripts/__startup.lua already runs.\par}
-{\pard \ql \f0 \sa0 \li360 \fi-360 \bullet \tx360\tab The script adds its own short block at the end of Scripts/__startup.lua and never changes the other lines of that file (a copy is kept first).\par}
+{\pard \ql \f0 \sa0 \li360 \fi-360 \bullet \tx360\tab The script adds its own short block at the end of Scripts/__startup.lua and never changes the other lines of that file (a backup copy is kept).\par}
 {\pard \ql \f0 \sa0 \li360 \fi-360 \bullet \tx360\tab Import from the SWS global startup action; several rows selected at once; undo / redo; comments; ID column.\sa180\par}
 {\pard \ql \f0 \sa180 \li0 \fi0 \outlinelevel1 \b \fs32 Requirements\par}
 {\pard \ql \f0 \sa0 \li360 \fi-360 \bullet \tx360\tab ReaImGui 0.10 or newer (ReaPack)\sa180\par}
 }
 ]]></description>
         <link rel="website" href="https://github.com/lolol-reaper/ReaScripts">Repository</link>
+        <link rel="website" href="https://forum.cockos.com/showthread.php?t=313501">Forum thread</link>
         <link rel="donation" href="https://ko-fi.com/laurentlamy">Ko-fi</link>
       </metadata>
       <version name="0.9.0" author="Laurent Lamy (lolol)" time="2026-12-14T22:33:31Z">
@@ -509,6 +592,41 @@
         <source file="lib/window.lua">https://github.com/lolol-reaper/ReaScripts/raw/44fb9dd1101d8f8df93327af97ce7d439619f38f/Various/Lolol_Startup%20Actions/lib/window.lua</source>
         <source file="docs/Lolol_Startup Actions help.md">https://github.com/lolol-reaper/ReaScripts/raw/44fb9dd1101d8f8df93327af97ce7d439619f38f/Various/Lolol_Startup%20Actions/docs/Lolol_Startup%20Actions%20help.md</source>
         <source file="docs/Lolol_Startup Actions help.pdf">https://github.com/lolol-reaper/ReaScripts/raw/44fb9dd1101d8f8df93327af97ce7d439619f38f/Various/Lolol_Startup%20Actions/docs/Lolol_Startup%20Actions%20help.pdf</source>
+      </version>
+      <version name="0.9.6" author="Laurent Lamy (lolol)" time="2026-12-15T20:54:14Z">
+        <changelog><![CDATA[0.9.6 (beta)
+# Fix: lib/logic.lua of 0.9.5 was missing (single backup, exact BEGIN / END cut)
++ Version number only in @version
++ Help: link to the forum thread, backup copy described as it works now
++ Reaper native startup tab: a block "-- <name> BEGIN / END" that runs an action shows
+  that action and its ID on one row
+0.9.5 (beta)
++ __startup.lua is touched as little as possible: Add only appends this script's block
+  (nothing if it is already active); Remove only cuts the lines from its exact BEGIN to
+  END markers. Every other byte stays as it was; nothing else is ever "repaired"
++ Broken block (BEGIN without END): nothing is written, a message says to fix it by hand
++ One backup only, replaced before each Add / Remove:
+  Scripts/__startup (backup Lolol_Startup Actions).lua (the dated copies of 0.9.4 are deleted)
+0.9.4 (beta)
++ Fix: Add to __startup.lua could empty the file when its lines end with several
+  carriage returns (\r\r\n); every kind of line ending is now read correctly
++ Safety: nothing is written if a line of another script would be lost
++ A dated copy of __startup.lua is made before each Add or Remove
+0.9.3 (beta)
+# Fix: title dot and Forget button files were missing in 0.9.2
+0.9.2 (beta)
++ Turquoise dot left of the window titles
++ Settings > SWS startup: Forget button for the previous SWS startup action
+0.9.1 (beta)
++ First public version]]></changelog>
+        <source main="main">https://github.com/lolol-reaper/ReaScripts/raw/44405c9c3954eaf3e5515b17ad726f8fadf89db9/Various/Lolol_Startup%20Actions/Lolol_Startup%20Actions.lua</source>
+        <source file="lib/core.lua">https://github.com/lolol-reaper/ReaScripts/raw/44405c9c3954eaf3e5515b17ad726f8fadf89db9/Various/Lolol_Startup%20Actions/lib/core.lua</source>
+        <source file="lib/logic.lua">https://github.com/lolol-reaper/ReaScripts/raw/44405c9c3954eaf3e5515b17ad726f8fadf89db9/Various/Lolol_Startup%20Actions/lib/logic.lua</source>
+        <source file="lib/theme.lua">https://github.com/lolol-reaper/ReaScripts/raw/44405c9c3954eaf3e5515b17ad726f8fadf89db9/Various/Lolol_Startup%20Actions/lib/theme.lua</source>
+        <source file="lib/widgets.lua">https://github.com/lolol-reaper/ReaScripts/raw/44405c9c3954eaf3e5515b17ad726f8fadf89db9/Various/Lolol_Startup%20Actions/lib/widgets.lua</source>
+        <source file="lib/window.lua">https://github.com/lolol-reaper/ReaScripts/raw/44405c9c3954eaf3e5515b17ad726f8fadf89db9/Various/Lolol_Startup%20Actions/lib/window.lua</source>
+        <source file="docs/Lolol_Startup Actions help.md">https://github.com/lolol-reaper/ReaScripts/raw/44405c9c3954eaf3e5515b17ad726f8fadf89db9/Various/Lolol_Startup%20Actions/docs/Lolol_Startup%20Actions%20help.md</source>
+        <source file="docs/Lolol_Startup Actions help.pdf">https://github.com/lolol-reaper/ReaScripts/raw/44405c9c3954eaf3e5515b17ad726f8fadf89db9/Various/Lolol_Startup%20Actions/docs/Lolol_Startup%20Actions%20help.pdf</source>
       </version>
     </reapack>
   </category>
