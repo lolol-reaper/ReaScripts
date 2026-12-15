@@ -1,11 +1,16 @@
 -- @description Lolol_Startup Actions (beta)
--- @version 0.9.3
+-- @version 0.9.4
 -- @author Laurent Lamy (lolol)
 -- @provides
 --   [nomain] lib/*.lua
 --   docs/Lolol_Startup Actions help.md
 --   docs/Lolol_Startup Actions help.pdf
 -- @changelog
+--   0.9.4 (beta)
+--   + Fix: Add to __startup.lua could empty the file when its lines end with several
+--     carriage returns (\r\r\n); every kind of line ending is now read correctly
+--   + Safety: nothing is written if a line of another script would be lost
+--   + A dated copy of __startup.lua is made before each Add or Remove
 --   0.9.3 (beta)
 --   # Fix: title dot and Forget button files were missing in 0.9.2
 --   0.9.2 (beta)
