@@ -1,6 +1,6 @@
 # Lolol_Launcher (beta) — Help
 
-Version 0.9
+Version 0.9.1
 
 Lolol_Launcher shows REAPER's recent projects and your project templates in one sortable list.
 
