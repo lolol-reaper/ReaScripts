@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<index version="1" name="Lolol" commit="1a08bcfc815b528cbbb9cabf6232aeaf0dfd60a4">
+<index version="1" name="Lolol" commit="c36a1513d44ea8d86242c13db8409ba11d55c8dd">
   <category name="Track/Lolol_Track Tags">
     <reapack name="Lolol_Track Tags.lua" type="script" desc="Lolol_Track Tags (beta)">
       <metadata>
@@ -390,6 +390,120 @@ Tags, projects, configurations and settings of the older versions are kept.
         <source main="main" file="actions/Lolol_Track Tags - Toggle tag slot 14.lua">https://github.com/lolol-reaper/ReaScripts/raw/1a08bcfc815b528cbbb9cabf6232aeaf0dfd60a4/Track/Lolol_Track%20Tags/actions/Lolol_Track%20Tags%20-%20Toggle%20tag%20slot%2014.lua</source>
         <source main="main" file="actions/Lolol_Track Tags - Toggle tag slot 15.lua">https://github.com/lolol-reaper/ReaScripts/raw/1a08bcfc815b528cbbb9cabf6232aeaf0dfd60a4/Track/Lolol_Track%20Tags/actions/Lolol_Track%20Tags%20-%20Toggle%20tag%20slot%2015.lua</source>
         <source main="main" file="actions/Lolol_Track Tags - Toggle tag slot 16.lua">https://github.com/lolol-reaper/ReaScripts/raw/1a08bcfc815b528cbbb9cabf6232aeaf0dfd60a4/Track/Lolol_Track%20Tags/actions/Lolol_Track%20Tags%20-%20Toggle%20tag%20slot%2016.lua</source>
+      </version>
+      <version name="0.9.42" author="Laurent Lamy (lolol), based on spk77 Track Tags" time="2027-01-02T10:51:09Z">
+        <changelog><![CDATA[0.9.42 (beta)
++ Two more actions in the Action List: "Toggle ALL" and "Toggle MASTER" (= click on these
+  buttons, even when they are hidden). Search "track tags toggle". The bar must be open
+0.9.41 (beta): everything new since 0.9.33
++ Keyboard shortcuts for tags: 16 slots, two actions per slot in the Action List,
+  "Toggle tag slot" (= click on the tag) and "Scroll to tag slot" (= right-click, scroll only).
+  Choose the slot of a tag in the new Slot column of the Tags window, then search "tag slot" in
+  the Action List to give the action any shortcut. The bar must be open
++ New look, shared with the other Lolol scripts: thin title bar, 14 color themes ("REAPER"
+  follows the REAPER theme), text size. Settings > Interface
++ Bar background: REAPER theme (as before), Color theme (the one of the windows) or Own colour
++ Settings is now a window, opened by the Settings button next to Help
++ Menu button (three lines), or right-click on an empty place of the Tags window: Settings,
+  Help, Dock / Undock, Close
++ Escape closes one thing at a time: the entry of a text, a menu, Settings or Help, the selection
+  of rows, then the Tags window (never when it is docked)
++ Folder tag: choose the folder (the selected one is proposed first). "All folders" is still
+  there, with a confirmation
++ Shown as on in the action list and toolbars while the bar is open; running it again closes it
++ Linux: system window frame for the Tags and Help windows, so that they can go past the screen
+  edges (can be turned off in Settings > Interface)
++ Help updated
+Tags, projects, configurations and settings of the older versions are kept.
+0.9.33 (beta)
++ Launch with REAPER: block in Scripts/__startup.lua marked
+  "-- Lolol_Track Tags BEGIN / END", as in the other Lolol scripts (the old block is converted)
+0.9.32 (beta)
++ Settings > Behaviour: Launch with REAPER (a few lines in Scripts/__startup.lua)
++ Settings > Display: Hidden tags opacity (Tags tab)
++ Tags and Help windows in the Lolol look: orange dot in the title, orange band at the top,
+  orange selected tab, other tabs dimmed, column titles as in the other Lolol scripts
++ Colour swatches: thin edge, so they stay visible on any background; the bar colour
+  swatch is the size of a tick box
++ "Show in this list" aligned with its tick boxes
+0.9.31 (beta)
++ Tags window: ONE "Tags" tab for every tag and separator of the bar, in the bar order.
+  "Show in this list": Rule tags / Selection tags / Folder tags
++ Add buttons: + Rule tag, + Selection tag, + Folder tags, + Separator (under the selected
+  row); "Remove selected" button (also the Delete key)
++ Rows can be moved (drag the grip, manual sorting); the bar follows, and the reverse
++ Several rows can be selected and edited together; row menu (right-click or ...):
+  select the tracks, duplicate, copy as selection tag, update, remove
++ Name column: drawn like the tag in the bar; it keeps its width when the window is
+  resized (drag its edge to change it), only Pattern / Tracks follows the window
++ Tracks of the selection and folder tags in a greyed field (set automatically)
++ Colour column: a colour of its own for any tag, or back to the colour of its tracks
++ Separators: a Visible box in the Tags window; "Remove all separators" removed from the
+  bar menu (select them in the Tags window and remove them there)
++ Match modes: Contains / Glob / Regex
++ Tag names on the left of the bar buttons (new default); Settings > Buttons > Tag text in
+  the bar: Left / Centred
++ Menus: New tag > Rule tag... / Selection tag / Folder tags; tag menu: "Update from the
+  selected tracks", "Edit rule..."
++ One undo history for the window and the bar (Undo / Redo, Ctrl+Z / Ctrl+Shift+Z)
++ Default configuration (Settings > Configuration): its tags are given to every project
+  that has no tags yet
++ Moving tags needs manual sorting: the bar no longer switches to it by itself
++ Duplicates are named "DRUMS 2", "DRUMS 3"...
++ Faster and lighter with many tags and tracks; unused code removed
+# Fix: the + track button (and a tag) could stop answering clicks when a hidden folder tag
+  had been at the same place in the bar]]></changelog>
+        <source main="main">https://github.com/lolol-reaper/ReaScripts/raw/c36a1513d44ea8d86242c13db8409ba11d55c8dd/Track/Lolol_Track%20Tags/Lolol_Track%20Tags.lua</source>
+        <source file="resources/tt_uncollapse.png">https://github.com/lolol-reaper/ReaScripts/raw/c36a1513d44ea8d86242c13db8409ba11d55c8dd/Track/Lolol_Track%20Tags/resources/tt_uncollapse.png</source>
+        <source file="resources/tt_collapse.png">https://github.com/lolol-reaper/ReaScripts/raw/c36a1513d44ea8d86242c13db8409ba11d55c8dd/Track/Lolol_Track%20Tags/resources/tt_collapse.png</source>
+        <source file="resources/tt_minimize.png">https://github.com/lolol-reaper/ReaScripts/raw/c36a1513d44ea8d86242c13db8409ba11d55c8dd/Track/Lolol_Track%20Tags/resources/tt_minimize.png</source>
+        <source file="resources/tt_settings.png">https://github.com/lolol-reaper/ReaScripts/raw/c36a1513d44ea8d86242c13db8409ba11d55c8dd/Track/Lolol_Track%20Tags/resources/tt_settings.png</source>
+        <source file="resources/tt_type_rule.png">https://github.com/lolol-reaper/ReaScripts/raw/c36a1513d44ea8d86242c13db8409ba11d55c8dd/Track/Lolol_Track%20Tags/resources/tt_type_rule.png</source>
+        <source file="resources/tt_type_selection.png">https://github.com/lolol-reaper/ReaScripts/raw/c36a1513d44ea8d86242c13db8409ba11d55c8dd/Track/Lolol_Track%20Tags/resources/tt_type_selection.png</source>
+        <source file="resources/tt_type_folder.png">https://github.com/lolol-reaper/ReaScripts/raw/c36a1513d44ea8d86242c13db8409ba11d55c8dd/Track/Lolol_Track%20Tags/resources/tt_type_folder.png</source>
+        <source file="docs/Lolol_Track Tags help.md">https://github.com/lolol-reaper/ReaScripts/raw/c36a1513d44ea8d86242c13db8409ba11d55c8dd/Track/Lolol_Track%20Tags/docs/Lolol_Track%20Tags%20help.md</source>
+        <source file="docs/Lolol_Track Tags help.pdf">https://github.com/lolol-reaper/ReaScripts/raw/c36a1513d44ea8d86242c13db8409ba11d55c8dd/Track/Lolol_Track%20Tags/docs/Lolol_Track%20Tags%20help.pdf</source>
+        <source file="lib/regex.lua">https://github.com/lolol-reaper/ReaScripts/raw/c36a1513d44ea8d86242c13db8409ba11d55c8dd/Track/Lolol_Track%20Tags/lib/regex.lua</source>
+        <source file="lib/matcher.lua">https://github.com/lolol-reaper/ReaScripts/raw/c36a1513d44ea8d86242c13db8409ba11d55c8dd/Track/Lolol_Track%20Tags/lib/matcher.lua</source>
+        <source file="lib/theme.lua">https://github.com/lolol-reaper/ReaScripts/raw/c36a1513d44ea8d86242c13db8409ba11d55c8dd/Track/Lolol_Track%20Tags/lib/theme.lua</source>
+        <source file="lib/themes.lua">https://github.com/lolol-reaper/ReaScripts/raw/c36a1513d44ea8d86242c13db8409ba11d55c8dd/Track/Lolol_Track%20Tags/lib/themes.lua</source>
+        <source file="lib/look.lua">https://github.com/lolol-reaper/ReaScripts/raw/c36a1513d44ea8d86242c13db8409ba11d55c8dd/Track/Lolol_Track%20Tags/lib/look.lua</source>
+        <source file="lib/slot_action.lua">https://github.com/lolol-reaper/ReaScripts/raw/c36a1513d44ea8d86242c13db8409ba11d55c8dd/Track/Lolol_Track%20Tags/lib/slot_action.lua</source>
+        <source file="lib/LICENSE-AutoColor.txt">https://github.com/lolol-reaper/ReaScripts/raw/c36a1513d44ea8d86242c13db8409ba11d55c8dd/Track/Lolol_Track%20Tags/lib/LICENSE-AutoColor.txt</source>
+        <source main="main" file="actions/Lolol_Track Tags - Scroll to tag slot 01.lua">https://github.com/lolol-reaper/ReaScripts/raw/c36a1513d44ea8d86242c13db8409ba11d55c8dd/Track/Lolol_Track%20Tags/actions/Lolol_Track%20Tags%20-%20Scroll%20to%20tag%20slot%2001.lua</source>
+        <source main="main" file="actions/Lolol_Track Tags - Scroll to tag slot 02.lua">https://github.com/lolol-reaper/ReaScripts/raw/c36a1513d44ea8d86242c13db8409ba11d55c8dd/Track/Lolol_Track%20Tags/actions/Lolol_Track%20Tags%20-%20Scroll%20to%20tag%20slot%2002.lua</source>
+        <source main="main" file="actions/Lolol_Track Tags - Scroll to tag slot 03.lua">https://github.com/lolol-reaper/ReaScripts/raw/c36a1513d44ea8d86242c13db8409ba11d55c8dd/Track/Lolol_Track%20Tags/actions/Lolol_Track%20Tags%20-%20Scroll%20to%20tag%20slot%2003.lua</source>
+        <source main="main" file="actions/Lolol_Track Tags - Scroll to tag slot 04.lua">https://github.com/lolol-reaper/ReaScripts/raw/c36a1513d44ea8d86242c13db8409ba11d55c8dd/Track/Lolol_Track%20Tags/actions/Lolol_Track%20Tags%20-%20Scroll%20to%20tag%20slot%2004.lua</source>
+        <source main="main" file="actions/Lolol_Track Tags - Scroll to tag slot 05.lua">https://github.com/lolol-reaper/ReaScripts/raw/c36a1513d44ea8d86242c13db8409ba11d55c8dd/Track/Lolol_Track%20Tags/actions/Lolol_Track%20Tags%20-%20Scroll%20to%20tag%20slot%2005.lua</source>
+        <source main="main" file="actions/Lolol_Track Tags - Scroll to tag slot 06.lua">https://github.com/lolol-reaper/ReaScripts/raw/c36a1513d44ea8d86242c13db8409ba11d55c8dd/Track/Lolol_Track%20Tags/actions/Lolol_Track%20Tags%20-%20Scroll%20to%20tag%20slot%2006.lua</source>
+        <source main="main" file="actions/Lolol_Track Tags - Scroll to tag slot 07.lua">https://github.com/lolol-reaper/ReaScripts/raw/c36a1513d44ea8d86242c13db8409ba11d55c8dd/Track/Lolol_Track%20Tags/actions/Lolol_Track%20Tags%20-%20Scroll%20to%20tag%20slot%2007.lua</source>
+        <source main="main" file="actions/Lolol_Track Tags - Scroll to tag slot 08.lua">https://github.com/lolol-reaper/ReaScripts/raw/c36a1513d44ea8d86242c13db8409ba11d55c8dd/Track/Lolol_Track%20Tags/actions/Lolol_Track%20Tags%20-%20Scroll%20to%20tag%20slot%2008.lua</source>
+        <source main="main" file="actions/Lolol_Track Tags - Scroll to tag slot 09.lua">https://github.com/lolol-reaper/ReaScripts/raw/c36a1513d44ea8d86242c13db8409ba11d55c8dd/Track/Lolol_Track%20Tags/actions/Lolol_Track%20Tags%20-%20Scroll%20to%20tag%20slot%2009.lua</source>
+        <source main="main" file="actions/Lolol_Track Tags - Scroll to tag slot 10.lua">https://github.com/lolol-reaper/ReaScripts/raw/c36a1513d44ea8d86242c13db8409ba11d55c8dd/Track/Lolol_Track%20Tags/actions/Lolol_Track%20Tags%20-%20Scroll%20to%20tag%20slot%2010.lua</source>
+        <source main="main" file="actions/Lolol_Track Tags - Scroll to tag slot 11.lua">https://github.com/lolol-reaper/ReaScripts/raw/c36a1513d44ea8d86242c13db8409ba11d55c8dd/Track/Lolol_Track%20Tags/actions/Lolol_Track%20Tags%20-%20Scroll%20to%20tag%20slot%2011.lua</source>
+        <source main="main" file="actions/Lolol_Track Tags - Scroll to tag slot 12.lua">https://github.com/lolol-reaper/ReaScripts/raw/c36a1513d44ea8d86242c13db8409ba11d55c8dd/Track/Lolol_Track%20Tags/actions/Lolol_Track%20Tags%20-%20Scroll%20to%20tag%20slot%2012.lua</source>
+        <source main="main" file="actions/Lolol_Track Tags - Scroll to tag slot 13.lua">https://github.com/lolol-reaper/ReaScripts/raw/c36a1513d44ea8d86242c13db8409ba11d55c8dd/Track/Lolol_Track%20Tags/actions/Lolol_Track%20Tags%20-%20Scroll%20to%20tag%20slot%2013.lua</source>
+        <source main="main" file="actions/Lolol_Track Tags - Scroll to tag slot 14.lua">https://github.com/lolol-reaper/ReaScripts/raw/c36a1513d44ea8d86242c13db8409ba11d55c8dd/Track/Lolol_Track%20Tags/actions/Lolol_Track%20Tags%20-%20Scroll%20to%20tag%20slot%2014.lua</source>
+        <source main="main" file="actions/Lolol_Track Tags - Scroll to tag slot 15.lua">https://github.com/lolol-reaper/ReaScripts/raw/c36a1513d44ea8d86242c13db8409ba11d55c8dd/Track/Lolol_Track%20Tags/actions/Lolol_Track%20Tags%20-%20Scroll%20to%20tag%20slot%2015.lua</source>
+        <source main="main" file="actions/Lolol_Track Tags - Scroll to tag slot 16.lua">https://github.com/lolol-reaper/ReaScripts/raw/c36a1513d44ea8d86242c13db8409ba11d55c8dd/Track/Lolol_Track%20Tags/actions/Lolol_Track%20Tags%20-%20Scroll%20to%20tag%20slot%2016.lua</source>
+        <source main="main" file="actions/Lolol_Track Tags - Toggle ALL.lua">https://github.com/lolol-reaper/ReaScripts/raw/c36a1513d44ea8d86242c13db8409ba11d55c8dd/Track/Lolol_Track%20Tags/actions/Lolol_Track%20Tags%20-%20Toggle%20ALL.lua</source>
+        <source main="main" file="actions/Lolol_Track Tags - Toggle MASTER.lua">https://github.com/lolol-reaper/ReaScripts/raw/c36a1513d44ea8d86242c13db8409ba11d55c8dd/Track/Lolol_Track%20Tags/actions/Lolol_Track%20Tags%20-%20Toggle%20MASTER.lua</source>
+        <source main="main" file="actions/Lolol_Track Tags - Toggle tag slot 01.lua">https://github.com/lolol-reaper/ReaScripts/raw/c36a1513d44ea8d86242c13db8409ba11d55c8dd/Track/Lolol_Track%20Tags/actions/Lolol_Track%20Tags%20-%20Toggle%20tag%20slot%2001.lua</source>
+        <source main="main" file="actions/Lolol_Track Tags - Toggle tag slot 02.lua">https://github.com/lolol-reaper/ReaScripts/raw/c36a1513d44ea8d86242c13db8409ba11d55c8dd/Track/Lolol_Track%20Tags/actions/Lolol_Track%20Tags%20-%20Toggle%20tag%20slot%2002.lua</source>
+        <source main="main" file="actions/Lolol_Track Tags - Toggle tag slot 03.lua">https://github.com/lolol-reaper/ReaScripts/raw/c36a1513d44ea8d86242c13db8409ba11d55c8dd/Track/Lolol_Track%20Tags/actions/Lolol_Track%20Tags%20-%20Toggle%20tag%20slot%2003.lua</source>
+        <source main="main" file="actions/Lolol_Track Tags - Toggle tag slot 04.lua">https://github.com/lolol-reaper/ReaScripts/raw/c36a1513d44ea8d86242c13db8409ba11d55c8dd/Track/Lolol_Track%20Tags/actions/Lolol_Track%20Tags%20-%20Toggle%20tag%20slot%2004.lua</source>
+        <source main="main" file="actions/Lolol_Track Tags - Toggle tag slot 05.lua">https://github.com/lolol-reaper/ReaScripts/raw/c36a1513d44ea8d86242c13db8409ba11d55c8dd/Track/Lolol_Track%20Tags/actions/Lolol_Track%20Tags%20-%20Toggle%20tag%20slot%2005.lua</source>
+        <source main="main" file="actions/Lolol_Track Tags - Toggle tag slot 06.lua">https://github.com/lolol-reaper/ReaScripts/raw/c36a1513d44ea8d86242c13db8409ba11d55c8dd/Track/Lolol_Track%20Tags/actions/Lolol_Track%20Tags%20-%20Toggle%20tag%20slot%2006.lua</source>
+        <source main="main" file="actions/Lolol_Track Tags - Toggle tag slot 07.lua">https://github.com/lolol-reaper/ReaScripts/raw/c36a1513d44ea8d86242c13db8409ba11d55c8dd/Track/Lolol_Track%20Tags/actions/Lolol_Track%20Tags%20-%20Toggle%20tag%20slot%2007.lua</source>
+        <source main="main" file="actions/Lolol_Track Tags - Toggle tag slot 08.lua">https://github.com/lolol-reaper/ReaScripts/raw/c36a1513d44ea8d86242c13db8409ba11d55c8dd/Track/Lolol_Track%20Tags/actions/Lolol_Track%20Tags%20-%20Toggle%20tag%20slot%2008.lua</source>
+        <source main="main" file="actions/Lolol_Track Tags - Toggle tag slot 09.lua">https://github.com/lolol-reaper/ReaScripts/raw/c36a1513d44ea8d86242c13db8409ba11d55c8dd/Track/Lolol_Track%20Tags/actions/Lolol_Track%20Tags%20-%20Toggle%20tag%20slot%2009.lua</source>
+        <source main="main" file="actions/Lolol_Track Tags - Toggle tag slot 10.lua">https://github.com/lolol-reaper/ReaScripts/raw/c36a1513d44ea8d86242c13db8409ba11d55c8dd/Track/Lolol_Track%20Tags/actions/Lolol_Track%20Tags%20-%20Toggle%20tag%20slot%2010.lua</source>
+        <source main="main" file="actions/Lolol_Track Tags - Toggle tag slot 11.lua">https://github.com/lolol-reaper/ReaScripts/raw/c36a1513d44ea8d86242c13db8409ba11d55c8dd/Track/Lolol_Track%20Tags/actions/Lolol_Track%20Tags%20-%20Toggle%20tag%20slot%2011.lua</source>
+        <source main="main" file="actions/Lolol_Track Tags - Toggle tag slot 12.lua">https://github.com/lolol-reaper/ReaScripts/raw/c36a1513d44ea8d86242c13db8409ba11d55c8dd/Track/Lolol_Track%20Tags/actions/Lolol_Track%20Tags%20-%20Toggle%20tag%20slot%2012.lua</source>
+        <source main="main" file="actions/Lolol_Track Tags - Toggle tag slot 13.lua">https://github.com/lolol-reaper/ReaScripts/raw/c36a1513d44ea8d86242c13db8409ba11d55c8dd/Track/Lolol_Track%20Tags/actions/Lolol_Track%20Tags%20-%20Toggle%20tag%20slot%2013.lua</source>
+        <source main="main" file="actions/Lolol_Track Tags - Toggle tag slot 14.lua">https://github.com/lolol-reaper/ReaScripts/raw/c36a1513d44ea8d86242c13db8409ba11d55c8dd/Track/Lolol_Track%20Tags/actions/Lolol_Track%20Tags%20-%20Toggle%20tag%20slot%2014.lua</source>
+        <source main="main" file="actions/Lolol_Track Tags - Toggle tag slot 15.lua">https://github.com/lolol-reaper/ReaScripts/raw/c36a1513d44ea8d86242c13db8409ba11d55c8dd/Track/Lolol_Track%20Tags/actions/Lolol_Track%20Tags%20-%20Toggle%20tag%20slot%2015.lua</source>
+        <source main="main" file="actions/Lolol_Track Tags - Toggle tag slot 16.lua">https://github.com/lolol-reaper/ReaScripts/raw/c36a1513d44ea8d86242c13db8409ba11d55c8dd/Track/Lolol_Track%20Tags/actions/Lolol_Track%20Tags%20-%20Toggle%20tag%20slot%2016.lua</source>
       </version>
     </reapack>
   </category>
