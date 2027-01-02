@@ -868,7 +868,10 @@ Tags, projects, configurations and settings of the older versions are kept.
 {\pard \ql \f0 \sa180 \li360 \fi-360 3.\tx360\tab {\b Extensions > ReaPack > Browse packages}, search for the script, right-click > Install, then Apply.\sa180\par}
 {\pard \ql \f0 \sa180 \li0 \fi0 ReaPack then offers every update automatically.\par}
 {\pard \ql \f0 \sa180 \li0 \fi0 \outlinelevel1 \b \fs32 Scripts\par}
-{\pard \ql \f0 \sa0 \li360 \fi-360 \bullet \tx360\tab {\b Lolol_Track Tags} (beta): show and hide groups of tracks with tags (rule tags, selection tags, folder tags). Requires SWS, js_ReaScriptAPI and ReaImGui.\sa180\par}
+{\pard \ql \f0 \sa0 \li360 \fi-360 \bullet \tx360\tab {\b Lolol_Track Tags} (beta): show and hide groups of tracks with tags (rule tags, selection tags, folder tags). Requires SWS, js_ReaScriptAPI and ReaImGui.\par}
+{\pard \ql \f0 \sa0 \li360 \fi-360 \bullet \tx360\tab {\b Lolol_Launcher} (beta): recent projects and project templates in one window. Requires ReaImGui 0.10. js_ReaScriptAPI recommended.\par}
+{\pard \ql \f0 \sa0 \li360 \fi-360 \bullet \tx360\tab {\b Lolol_Startup Actions} (beta): runs lists of actions when REAPER starts. Requires ReaImGui 0.10.\par}
+{\pard \ql \f0 \sa0 \li360 \fi-360 \bullet \tx360\tab {\b Lolol_Action List} (beta): enhanced action list with tabs, favorites, comments and tags. Read-only by default. Requires REAPER 6.71 and ReaImGui 0.9. SWS and js_ReaScriptAPI recommended. Not tested on macOS.\sa180\par}
 {\pard \ql \f0 \sa180 \li0 \fi0 \outlinelevel1 \b \fs32 Support\par}
 {\pard \ql \f0 \sa180 \li0 \fi0 These scripts are free. If you find them useful, you can support them on {\field{\*\fldinst{HYPERLINK "https://ko-fi.com/laurentlamy"}}{\fldrslt{\ul
 Ko-fi
