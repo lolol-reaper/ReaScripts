@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<index version="1" name="Lolol" commit="c36a1513d44ea8d86242c13db8409ba11d55c8dd">
+<index version="1" name="Lolol" commit="01ab25d74b0e9e7181431e7a78a3799bb645b181">
   <category name="Track/Lolol_Track Tags">
     <reapack name="Lolol_Track Tags.lua" type="script" desc="Lolol_Track Tags (beta)">
       <metadata>
@@ -504,6 +504,31 @@ Tags, projects, configurations and settings of the older versions are kept.
         <source main="main" file="actions/Lolol_Track Tags - Toggle tag slot 14.lua">https://github.com/lolol-reaper/ReaScripts/raw/c36a1513d44ea8d86242c13db8409ba11d55c8dd/Track/Lolol_Track%20Tags/actions/Lolol_Track%20Tags%20-%20Toggle%20tag%20slot%2014.lua</source>
         <source main="main" file="actions/Lolol_Track Tags - Toggle tag slot 15.lua">https://github.com/lolol-reaper/ReaScripts/raw/c36a1513d44ea8d86242c13db8409ba11d55c8dd/Track/Lolol_Track%20Tags/actions/Lolol_Track%20Tags%20-%20Toggle%20tag%20slot%2015.lua</source>
         <source main="main" file="actions/Lolol_Track Tags - Toggle tag slot 16.lua">https://github.com/lolol-reaper/ReaScripts/raw/c36a1513d44ea8d86242c13db8409ba11d55c8dd/Track/Lolol_Track%20Tags/actions/Lolol_Track%20Tags%20-%20Toggle%20tag%20slot%2016.lua</source>
+      </version>
+    </reapack>
+  </category>
+  <category name="Various/Lolol_Action List">
+    <reapack name="Lolol_Action List.lua" type="script" desc="Lolol_Action List (beta) - enhanced action list (tabs, favorites, comments, tags, key map)">
+      <metadata>
+        <description><![CDATA[{\rtf1\ansi\deff0{\fonttbl{\f0 \fswiss Helvetica;}{\f1 \fmodern Courier;}}
+{\colortbl;\red255\green0\blue0;\red0\green0\blue255;}
+\widowctrl\hyphauto
+
+{\pard \ql \f0 \sa180 \li0 \fi0 A companion for the native action list. Read-only mode is on by default: nothing in REAPER is changed until you turn it off yourself.\par}
+}
+]]></description>
+      </metadata>
+      <version name="0.9.19" author="Laurent Lamy (lolol)" time="2027-01-02T12:57:49Z">
+        <changelog><![CDATA[First public beta]]></changelog>
+        <source main="main">https://github.com/lolol-reaper/ReaScripts/raw/01ab25d74b0e9e7181431e7a78a3799bb645b181/Various/Lolol_Action%20List/Lolol_Action%20List.lua</source>
+        <source file="modules/actions.lua">https://github.com/lolol-reaper/ReaScripts/raw/01ab25d74b0e9e7181431e7a78a3799bb645b181/Various/Lolol_Action%20List/modules/actions.lua</source>
+        <source file="modules/core.lua">https://github.com/lolol-reaper/ReaScripts/raw/01ab25d74b0e9e7181431e7a78a3799bb645b181/Various/Lolol_Action%20List/modules/core.lua</source>
+        <source file="modules/details.lua">https://github.com/lolol-reaper/ReaScripts/raw/01ab25d74b0e9e7181431e7a78a3799bb645b181/Various/Lolol_Action%20List/modules/details.lua</source>
+        <source file="modules/importer.lua">https://github.com/lolol-reaper/ReaScripts/raw/01ab25d74b0e9e7181431e7a78a3799bb645b181/Various/Lolol_Action%20List/modules/importer.lua</source>
+        <source file="modules/search.lua">https://github.com/lolol-reaper/ReaScripts/raw/01ab25d74b0e9e7181431e7a78a3799bb645b181/Various/Lolol_Action%20List/modules/search.lua</source>
+        <source file="modules/themes.lua">https://github.com/lolol-reaper/ReaScripts/raw/01ab25d74b0e9e7181431e7a78a3799bb645b181/Various/Lolol_Action%20List/modules/themes.lua</source>
+        <source file="modules/usage.lua">https://github.com/lolol-reaper/ReaScripts/raw/01ab25d74b0e9e7181431e7a78a3799bb645b181/Various/Lolol_Action%20List/modules/usage.lua</source>
+        <source file="modules/window.lua">https://github.com/lolol-reaper/ReaScripts/raw/01ab25d74b0e9e7181431e7a78a3799bb645b181/Various/Lolol_Action%20List/modules/window.lua</source>
       </version>
     </reapack>
   </category>
