@@ -65,7 +65,7 @@ Lolol_Track Tags/
 │   ├── slot_action.lua         shared code of the keyboard shortcuts
 │   ├── themes.lua              color themes
 │   └── LICENSE-AutoColor.txt
-├── actions/                    32 actions for the keyboard shortcuts
+├── actions/                    34 actions for the keyboard shortcuts
 └── presets/                    your saved configurations (.ttconf)
 ```
 
@@ -155,6 +155,14 @@ A slot holds one tag. The list of the **Slot** column shows the tag of each slot
 choosing such a slot takes it from that tag. The slot follows the tag when it is renamed or moved, and it
 is saved in the project: the same shortcut can show another tag in another project.
 The bar must be open, and the tag visible in the bar.
+
+Two more actions do the same as the top buttons, even when these buttons are hidden. They need no
+slot: type `track tags toggle` in the filter of the action list. The bar must be open.
+
+| Action | Result |
+|---|---|
+| **Toggle ALL** | same as a click on **ALL**: show every track; once more: the tags come back |
+| **Toggle MASTER** | same as a click on **MASTER**: show / hide the master track |
 
 ### Tags window
 

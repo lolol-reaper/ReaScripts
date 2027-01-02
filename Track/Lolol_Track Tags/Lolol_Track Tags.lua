@@ -1,5 +1,5 @@
 -- @description Lolol_Track Tags (beta)
--- @version 0.9.41
+-- @version 0.9.42
 -- @author Laurent Lamy (lolol), based on spk77 Track Tags
 -- @provides
 --   resources/tt_uncollapse.png
@@ -20,6 +20,9 @@
 --   lib/LICENSE-AutoColor.txt
 --   [main] actions/*.lua
 -- @changelog
+--   0.9.42 (beta)
+--   + Two more actions in the Action List: "Toggle ALL" and "Toggle MASTER" (= click on these
+--     buttons, even when they are hidden). Search "track tags toggle". The bar must be open
 --   0.9.41 (beta): everything new since 0.9.33
 --   + Keyboard shortcuts for tags: 16 slots, two actions per slot in the Action List,
 --     "Toggle tag slot" (= click on the tag) and "Scroll to tag slot" (= right-click, scroll only).
@@ -1713,6 +1716,9 @@ function tag_free_slot(v)
 end
 
 function tag_slot_run(mode, slot)
+  -- "Toggle ALL" and "Toggle MASTER": same as a click on the button, shown or not
+  local button = mode == "all" and GUI.elements.all_button or mode == "master" and GUI.elements.master_button
+  if button then button.onLmbRelease() return end
   local b = tag_in_slot(slot)
   if not b or b.hidden or b.visible == false then return end
   if mode == "scroll" then
