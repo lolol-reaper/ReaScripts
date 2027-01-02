@@ -1,5 +1,5 @@
 -- @description Lolol_Track Tags (beta)
--- @version 0.9.33
+-- @version 0.9.41
 -- @author Laurent Lamy (lolol), based on spk77 Track Tags
 -- @provides
 --   resources/tt_uncollapse.png
@@ -14,8 +14,32 @@
 --   lib/regex.lua
 --   lib/matcher.lua
 --   lib/theme.lua
+--   lib/themes.lua
+--   lib/look.lua
+--   lib/slot_action.lua
 --   lib/LICENSE-AutoColor.txt
+--   [main] actions/*.lua
 -- @changelog
+--   0.9.41 (beta): everything new since 0.9.33
+--   + Keyboard shortcuts for tags: 16 slots, two actions per slot in the Action List,
+--     "Toggle tag slot" (= click on the tag) and "Scroll to tag slot" (= right-click, scroll only).
+--     Choose the slot of a tag in the new Slot column of the Tags window, then search "tag slot" in
+--     the Action List to give the action any shortcut. The bar must be open
+--   + New look, shared with the other Lolol scripts: thin title bar, 14 color themes ("REAPER"
+--     follows the REAPER theme), text size. Settings > Interface
+--   + Bar background: REAPER theme (as before), Color theme (the one of the windows) or Own colour
+--   + Settings is now a window, opened by the Settings button next to Help
+--   + Menu button (three lines), or right-click on an empty place of the Tags window: Settings,
+--     Help, Dock / Undock, Close
+--   + Escape closes one thing at a time: the entry of a text, a menu, Settings or Help, the selection
+--     of rows, then the Tags window (never when it is docked)
+--   + Folder tag: choose the folder (the selected one is proposed first). "All folders" is still
+--     there, with a confirmation
+--   + Shown as on in the action list and toolbars while the bar is open; running it again closes it
+--   + Linux: system window frame for the Tags and Help windows, so that they can go past the screen
+--     edges (can be turned off in Settings > Interface)
+--   + Help updated
+--   Tags, projects, configurations and settings of the older versions are kept.
 --   0.9.33 (beta)
 --   + Launch with REAPER: block in Scripts/__startup.lua marked
 --     "-- Lolol_Track Tags BEGIN / END", as in the other Lolol scripts (the old block is converted)
@@ -70,11 +94,12 @@
 --
 --   - Rule tags: tracks are tagged automatically by name, FX, instrument... (AutoColor-style rules).
 --   - Selection tags: a fixed list of tracks, made from the selected tracks.
---   - Folder tags: one tag per folder, created automatically.
+--   - Folder tags: a folder track and everything inside it, always up to date.
 --
 --   ## Main features
 --
 --   - Tags window (ReaImGui) to manage every tag, with an overview of tagged / untagged tracks.
+--   - Keyboard shortcuts: 16 tag slots, with their own actions in the Action List.
 --   - Several tags at once, keep only / exclude, separators, manual ordering, undo / redo.
 --   - Configurations saved in the project and in .ttconf files.
 --   - Windows and Linux (macOS untested).
@@ -96,7 +121,6 @@
 --   https://ko-fi.com/laurentlamy
 
 local script =  {
-                  version = "0.9.32",
                   title = "Track Tags",
                   project_filename = "",
                   project_id = nil,
@@ -179,9 +203,10 @@ local main_menu =  {
                 tag_text_left = true,
                 show_plus_button = true,
                 bar_bg_custom = false,
+                bar_bg_theme = false,
                 bar_bg_color = 0x202020,
                 keep_pinned_visible = true,
-                hidden_alpha = 0.5,
+                hidden_alpha = 0.55,
                 show_all_button = true,
                 all_paused = false
               }
@@ -840,6 +865,25 @@ function open_documentation()
   end
 end
 
+-- The version is written only in the header of this file
+local tt_header_version = nil
+function tt_version()
+  if tt_header_version then return tt_header_version end
+  tt_header_version = ""
+  local path = select(2, reaper.get_action_context())
+  local f = path and io.open(path, "rb")
+  if f then
+    for _ = 1, 40 do
+      local line = f:read("*l")
+      if not line then break end
+      local v = line:match("^%-%-%s*@version%s+(%S+)")
+      if v then tt_header_version = v break end
+    end
+    f:close()
+  end
+  return tt_header_version
+end
+
 ------------------------------------------------------------
 function show_main_menu(x, y)
   gfx.x, gfx.y = x or gfx.mouse_x, y or gfx.mouse_y
@@ -863,16 +907,23 @@ function show_main_menu(x, y)
   sub("New tag")
   item("Selection tag (from the selected tracks)", create_button_from_selection,
        { disabled = reaper.CountSelectedTracks(0) == 0 })
-  item("Folder tags (one per folder track)", function()
-    local n = count_missing_folder_tags()
-    if n == 0 then
-      reaper.ShowMessageBox("Every folder track already has its tag: nothing to create.", "Lolol Track Tags", 0)
-    elseif reaper.ShowMessageBox(("Warning: %d tag%s will be created (one per folder track without a tag).\n\nContinue?")
-             :format(n, n > 1 and "s" or ""), "Lolol Track Tags", 1) == 1 then
-      tt_undo_push(("create %d folder tag%s"):format(n, n > 1 and "s" or ""))
-      create_buttons_from_folder_parents(false)
+  local folders = tt_missing_folders()
+  if #folders == 0 then
+    item("Folder tag (every folder has its tag)", function() end, { disabled = true })
+  else
+    -- "|" and a first "#!<>" have a meaning for gfx.showmenu
+    local function clean(name) return " " .. name:gsub("|", "/") end
+    sub("Folder tag")
+    for _, f in ipairs(folders) do
+      if f.selected then item("Selected folder: " .. clean(f.name), function() create_folder_tag(f.tr) end) end
     end
-  end)
+    if items[#items] and tokens[#tokens]:find("^Selected folder") then tokens[#tokens] = tokens[#tokens] .. "|" end
+    for k = 1, math.min(#folders, 60) do
+      local f = folders[k]
+      item(("   "):rep(f.depth) .. clean(f.name), function() create_folder_tag(f.tr) end, { sep = k == math.min(#folders, 60) })
+    end
+    item(("All folders (%d)..."):format(#folders), function() create_all_folder_tags(#folders) end, { last = true })
+  end
   item("Rule tag...", rule_editor_new_rule, { last = true })
   item("Edit tags...", function() rule_editor_open(nil) end, { sep = true })
 
@@ -890,14 +941,18 @@ function show_main_menu(x, y)
   item("Show title bar", toggle("show_titlebar", function()
     set_window_style(m.show_titlebar and "" or "WS_BORDER", true) end),
     { checked = m.show_titlebar, disabled = docked })
-  item("Settings...", function() rule_editor_open_tab("settings") end, { sep = true })
+  item("Settings...", function() rule_editor_open_tab("settings") end)
+  item("Help...", function()
+    rule_editor_open(nil)
+    if RuleEditor.open then RuleEditor.help_open = true end
+  end, { sep = true })
 
-  item("Quit", function()
+  item("Close", function()
     rules_flush()
     gfx.quit()
     m.quit = true
   end, { sep = true })
-  tokens[#tokens + 1] = "#Track Tags v." .. script.version
+  tokens[#tokens + 1] = "#Track Tags v." .. tt_version()
   items[#items + 1] = false
 
   local ret = gfx.showmenu(table.concat(tokens, "|"))
@@ -1136,10 +1191,14 @@ function tt_theme_bg_native()
   return 3355443
 end
 
--- Bar background = REAPER theme, or the user's colour (Settings > Display)
+-- Bar background = REAPER theme, color theme of the windows, or the user's colour (Settings > Display)
 function tt_apply_bar_bg()
   if main_menu.bar_bg_custom then
     local c = tonumber(main_menu.bar_bg_color) or 0x202020
+    GUI.bg_col_int = reaper.ColorToNative((c >> 16) & 255, (c >> 8) & 255, c & 255)
+  elseif main_menu.bar_bg_theme then
+    local id = reaper.GetExtState("lolo_TrackTags", "theme")
+    local c = require("themes").get(id ~= "" and id or "tracktags").bg
     GUI.bg_col_int = reaper.ColorToNative((c >> 16) & 255, (c >> 8) & 255, c & 255)
   else
     GUI.bg_col_int = tt_theme_bg_native()
@@ -1619,6 +1678,71 @@ function select_tag_range(from_btn, to_btn)
   return true
 end
 
+-- The on / off part of a left click (add: Ctrl, keeps the other tags on)
+function Button:toggle_from_click(add, was_paused)
+  if was_paused and self.toggle_state and not add then self.toggle_state = false end
+  self.toggle_state = not self.toggle_state
+  if not add then
+    self:set_other_buttons_off()
+    clear_all_exclusions()
+  end
+  if self.toggle_state then self.excluded, self.required = false, false end
+  self:set_color_to_track_color()
+  GUI.range_anchor = self
+  GUI.scroll_after_click = self.toggle_state and not add
+end
+
+------------------------------------------------------------
+-- Tag slots: the actions of the Action List (actions/*.lua, lib/slot_action.lua) leave a
+-- request in the ExtState, the bar reads it here. One tag per slot.
+TT_SLOT_COUNT = 16
+TT_SLOT_MAX_AGE = 2000 -- ms: an older request (bar closed or busy) is ignored
+
+function tag_in_slot(slot)
+  for _, list in pairs(GUI.elements.buttons) do
+    for _, b in ipairs(list) do
+      if b.slot == slot and not b.removed then return b end
+    end
+  end
+end
+
+-- A slot read from the project or a file: valid and still free, or nil
+function tag_free_slot(v)
+  v = math.tointeger(tonumber(v))
+  if v and v >= 1 and v <= TT_SLOT_COUNT and not tag_in_slot(v) then return v end
+end
+
+function tag_slot_run(mode, slot)
+  local b = tag_in_slot(slot)
+  if not b or b.hidden or b.visible == false then return end
+  if mode == "scroll" then
+    tag_reveal_and_scroll(b)
+    return
+  end
+  local was_paused = main_menu.all_paused
+  end_all_pause()
+  if main_menu.show_only_tagged_tracks then
+    b:toggle_from_click(false, was_paused)
+  elseif b.tracks[1] then
+    scroll_to_track(b.tracks[1])
+  end
+  update_visibility()
+  if GUI.scroll_after_click then tag_scroll_to_first_track(b) end
+  GUI.scroll_after_click = false
+  store_btns()
+end
+
+function process_slot_requests()
+  local req = reaper.GetExtState("lolo_TrackTags", "slot_request")
+  if req == "" then return end
+  reaper.DeleteExtState("lolo_TrackTags", "slot_request", false)
+  local now = reaper.time_precise() * 1000
+  for mode, slot, t in req:gmatch("(%a+) (%d+) (%d+);") do
+    if now - tonumber(t) < TT_SLOT_MAX_AGE then tag_slot_run(mode, tonumber(slot)) end
+  end
+end
+
+------------------------------------------------------------
 function Button:handle_mouse_events(btn_index)
   if GUI.edit_box_has_focus then
     return
@@ -1758,16 +1882,7 @@ function Button:handle_mouse_events(btn_index)
         tag_set_required(self, not self.required)
       elseif shift_click and anchor and anchor ~= self and select_tag_range(anchor, self) then
       else
-        if was_paused and self.toggle_state and not mouse.ctrl then self.toggle_state = false end
-        self.toggle_state = not self.toggle_state
-        if not mouse.ctrl then
-          self:set_other_buttons_off(btn_index)
-          clear_all_exclusions()
-        end
-        if self.toggle_state then self.excluded, self.required = false, false end
-        self:set_color_to_track_color()
-        GUI.range_anchor = self
-        GUI.scroll_after_click = self.toggle_state and not mouse.ctrl
+        self:toggle_from_click(mouse.ctrl, was_paused)
       end
     else
       scroll_to_track(tr)
@@ -2857,27 +2972,53 @@ function update_custom_type_tag_buttons()
 end
 
 ------------------------------------------------------------
--- Number of folder tracks that have no folder tag yet
-function count_missing_folder_tags()
-  local tagged = {}
+-- Name shown for a track
+function tt_track_name(tr)
+  local ok, name = reaper.GetSetMediaTrackInfo_String(tr, "P_NAME", "", false)
+  if ok and name ~= "" then return name end
+  return "Track " .. floor(reaper.GetMediaTrackInfo_Value(tr, "IP_TRACKNUMBER"))
+end
+
+-- Folder tracks that have no folder tag yet, in track order: { tr, name, depth, selected }
+function tt_missing_folders()
+  local tagged, list = {}, {}
   for _, b in ipairs(GUI.elements.buttons.folder_type or {}) do
     if b.type == "folder parent" and b.tracks[1] then tagged[b.tracks[1]] = true end
   end
-  local n = 0
   for i = 0, reaper.CountTracks(0) - 1 do
     local tr = reaper.GetTrack(0, i)
-    if reaper.GetMediaTrackInfo_Value(tr, "I_FOLDERDEPTH") == 1 and not tagged[tr] then n = n + 1 end
+    if reaper.GetMediaTrackInfo_Value(tr, "I_FOLDERDEPTH") == 1 and not tagged[tr] then
+      list[#list + 1] = { tr = tr, name = tt_track_name(tr), depth = floor(reaper.GetTrackDepth(tr)),
+                          selected = reaper.IsTrackSelected(tr) }
+    end
   end
-  return n
+  return list
 end
 
-function create_buttons_from_folder_parents()
+-- Creates the tag of one folder track. Returns the tag.
+function create_folder_tag(tr)
+  tt_undo_push("create folder tag")
+  return create_buttons_from_folder_parents(tr)[1]
+end
+
+-- Creates the tag of every folder track that has none, after a confirmation. Returns true if done.
+function create_all_folder_tags(n)
+  if reaper.ShowMessageBox(("Warning: %d tag%s will be created (one per folder track without a tag).\n\nContinue?")
+       :format(n, n > 1 and "s" or ""), "Lolol Track Tags", 1) ~= 1 then return false end
+  tt_undo_push(("create %d folder tag%s"):format(n, n > 1 and "s" or ""))
+  create_buttons_from_folder_parents()
+  return true
+end
+
+-- only: this folder track, or nil for all of them. Returns the new tags.
+function create_buttons_from_folder_parents(only)
+  local made = {}
   local btns = GUI.elements.buttons.folder_type
   local tr_count = reaper.CountTracks(0)
   for i=1, tr_count do
     local tr = reaper.GetTrack(0, i-1)
     local depth_change = reaper.GetMediaTrackInfo_Value(tr, "I_FOLDERDEPTH")
-    if depth_change == 1 then
+    if depth_change == 1 and (not only or only == tr) then
       local btn
       local btn_index
       local is_parent_tagged = false
@@ -2892,6 +3033,7 @@ function create_buttons_from_folder_parents()
 
       if not is_parent_tagged then
         btn = Buttons:create_new("folder parent")
+        made[#made + 1] = btn
         btn.tracks[#btn.tracks+1] = tr
         btn.track_guids[#btn.track_guids+1] = reaper.GetTrackGUID(tr)
         btn_index = #btn.tracks
@@ -2911,6 +3053,7 @@ function create_buttons_from_folder_parents()
   update_button_positions()
   update_buttons_color()
   store_btns()
+  return made
 end
 
 ------------------------------------------------------------
@@ -3296,9 +3439,10 @@ function init()
       main_menu.tag_text_left = state.main_menu.tag_text_left ~= false
       main_menu.show_plus_button = state.main_menu.show_plus_button ~= false
       main_menu.bar_bg_custom = state.main_menu.bar_bg_custom == true
+      main_menu.bar_bg_theme = state.main_menu.bar_bg_theme == true
       main_menu.bar_bg_color = tonumber(state.main_menu.bar_bg_color) or 0x202020
       main_menu.keep_pinned_visible = state.main_menu.keep_pinned_visible ~= false
-      main_menu.hidden_alpha = tonumber(state.main_menu.hidden_alpha) or 0.5
+      main_menu.hidden_alpha = tonumber(state.main_menu.hidden_alpha) or 0.55
     end
 
     if state.properties ~= nil then
@@ -3953,7 +4097,7 @@ local CONFIG_FILTER = "Track Tags configuration (*.ttconf)\0*.ttconf\0All files 
 local CONFIG_MENU_KEYS = { "button_ordering", "show_closest_parent",
                            "show_titlebar", "show_search_box", "show_folder_buttons",
                            "show_master_button", "show_track_count", "keep_pinned_visible", "show_all_button",
-                           "show_type_icons", "show_plus_button", "bar_bg_custom", "bar_bg_color",
+                           "show_type_icons", "show_plus_button", "bar_bg_custom", "bar_bg_theme", "bar_bg_color",
                            "tag_text_left", "hidden_alpha" }
 
 local function config_project_basename()
@@ -3978,7 +4122,7 @@ function config_build_data(for_undo)
   local function add(btn)
     if btn.removed then return end
     local e = { type = btn.type, id = btn.id, lbl = btn.lbl, custom_color = btn.custom_color,
-                anchor_id = btn.anchor_id, before = btn.before }
+                anchor_id = btn.anchor_id, before = btn.before, slot = btn.slot }
     if for_undo then e.toggle_state, e.required, e.excluded = btn.toggle_state, btn.required, btn.excluded end
     if btn.type ~= "rule" then e.visible = btn.visible ~= false end
     if btn.type == "rule" then
@@ -4130,6 +4274,7 @@ function config_apply_data(data, for_undo, tags_only)
                              (for_undo and e.toggle_state) and { [rid] = true } or {})
         local btn = GUI.elements.buttons.selection_type[#GUI.elements.buttons.selection_type]
         btn.rule_pos = e.rule_pos
+        btn.slot = tag_free_slot(e.slot)
         if for_undo then btn.required, btn.excluded = e.required, e.excluded end
         created = created + 1
       elseif e.type == "folder parent" or e.type == "selection" then
@@ -4147,6 +4292,7 @@ function config_apply_data(data, for_undo, tags_only)
           btn.id = e.id or btn.id
           btn.lbl = lbl
           btn.custom_color = color
+          btn.slot = tag_free_slot(e.slot)
           btn.toggle_state = (for_undo and e.toggle_state) or false
           if for_undo then btn.required, btn.excluded = e.required, e.excluded end
           btn.visible = e.visible ~= false
@@ -4270,7 +4416,7 @@ RuleEditor = { open = false, tester = { mode = "substring", pattern = "", subjec
 
 local ImGui = nil
 local theme = nil
-local RT_FONT_SIZE = 13
+local RT_FONT_SIZE = 14
 local RT_EXT = "lolo_TrackTags"
 local RT_TITLE = "Lolol Track Tags"
 
@@ -4282,7 +4428,7 @@ end
 local function rt_pop_rows(ctx) ImGui.PopStyleVar(ctx) end
 
 ------------------------------------------------------------ Lolol look and launch with REAPER
-local TTL = { ACCENT = 0xC98545, ACCENT_FILL = 0x55 }   -- colour of this script (band at the top, selected tab)
+local TTL = { ACCENT = 0xE0934A }   -- accent colour, from the theme
 
 -- Thin edge around a colour swatch (last item), dark on a light colour, light on a dark one,
 -- so the swatch stays visible whatever the colour of the window behind it
@@ -4297,67 +4443,18 @@ function TTL.swatch_outline(ctx, rgb)
   ImGui.DrawList_AddRect(ImGui.GetWindowDrawList(ctx), x0, y0, x1, y1, col, round, 0, 1)
 end
 
--- Selected tab: tinted with the accent colour (the table header follows it)
-function TTL.push_tab_accent(ctx)
-  local n = 0
-  for _, idx in ipairs({ ImGui.Col_TabSelected, ImGui.Col_TabDimmedSelected }) do
-    local c = ImGui.GetStyleColor(ctx, idx)
-    local function mix(sh)
-      local a, b = (c >> sh) & 255, (TTL.ACCENT >> (sh - 8)) & 255
-      return floor(a + (b - a) * TTL.ACCENT_FILL / 255 + 0.5) << sh
-    end
-    ImGui.PushStyleColor(ctx, idx, mix(24) | mix(16) | mix(8) | 0xFF)
-    n = n + 1
-  end
-  return n
-end
+TTL.TITLE_PAD = "    "   -- part of the name under which ImGui keeps the window: do not change it
 
--- Accent edge around the selected tab (call right after a BeginTabItem that returned true)
-function TTL.tab_edge(ctx)
-  local x0, y0 = ImGui.GetItemRectMin(ctx)
-  local x1, y1 = ImGui.GetItemRectMax(ctx)
-  if not x0 then return end
-  local dl = ImGui.GetWindowDrawList(ctx)
-  local round = ImGui.GetStyleVar(ctx, ImGui.StyleVar_TabRounding)
-  ImGui.DrawList_PushClipRect(dl, x0 - 1, y0 - 1, x1 + 1, y1 - 1, false)
-  ImGui.DrawList_AddRect(dl, x0 + 0.5, y0 + 0.5, x1 - 0.5, y1 + round, ((TTL.ACCENT & 0xFFFFFF) << 8) | 0xE0,
-                         round, ImGui.DrawFlags_RoundCornersTop, 1)
-  ImGui.DrawList_PopClipRect(dl)
+-- System window frame of the Tags and Help windows (Linux only, on at the first use)
+TTL.linux = not (script.os:find("^Win") or script.os:find("^OSX") or script.os:find("^mac"))
+TTL.frame = TTL.linux and reaper.GetExtState(RT_EXT, "system_frame") ~= "0"
+function TTL.apply_frame(ctx)
+  if TTL.frame_ctx == ctx and TTL.frame_now == TTL.frame then return end
+  TTL.frame_ctx, TTL.frame_now = ctx, TTL.frame
+  pcall(function() ImGui.SetConfigVar(ctx, ImGui.ConfigVar_ViewportsNoDecoration, TTL.frame and 0 or 1) end)
 end
-
--- Style var that only recent ReaImGui versions know (nil when missing)
-function TTL.style_var(name)
-  local ok, v = pcall(function() return ImGui[name] end)
-  if ok then return v end
-  return nil
-end
-
--- Accent dot on the left of the window title (the title starts with spaces: room for it)
-TTL.TITLE_PAD = "    "
-function TTL.title_dot(ctx, docked)
-  if docked then return end
-  local wx, wy = ImGui.GetWindowPos(ctx)
-  local th = ImGui.GetFrameHeight(ctx)
-  local px = ImGui.GetStyleVar(ctx, ImGui.StyleVar_FramePadding)
-  local r = math.max(3, ImGui.GetFontSize(ctx) * 0.32)
-  local dl = ImGui.GetWindowDrawList(ctx)
-  ImGui.DrawList_PushClipRect(dl, wx, wy, wx + ImGui.GetWindowSize(ctx), wy + th, false)
-  ImGui.DrawList_AddCircleFilled(dl, wx + px + r, wy + th * 0.5, r, ((TTL.ACCENT & 0xFFFFFF) << 8) | 0xFF)
-  ImGui.DrawList_PopClipRect(dl)
-end
-
--- Thin band in the colour of the script, along the top of the window (under the title bar)
-function TTL.top_band(ctx, docked)
-  local wx, wy = ImGui.GetWindowPos(ctx)
-  local ww = ImGui.GetWindowSize(ctx)
-  local top = docked and wy or (wy + ImGui.GetFrameHeight(ctx))
-  local t = math.max(3, floor(ImGui.GetFontSize(ctx) * 0.25 + 0.5))
-  local _, wh = ImGui.GetWindowSize(ctx)
-  local dl = ImGui.GetWindowDrawList(ctx)
-  ImGui.DrawList_PushClipRect(dl, wx, wy, wx + ww, wy + wh, false)
-  ImGui.DrawList_AddRectFilled(dl, wx, top, wx + ww, top + t, ((TTL.ACCENT & 0xFFFFFF) << 8) | 0xFF)
-  ImGui.DrawList_PopClipRect(dl)
-end
+-- The system draws the title bar: a second one is not needed
+function TTL.frame_flag(docked) return TTL.frame and not docked and ImGui.WindowFlags_NoTitleBar or 0 end
 
 -- "Launch with REAPER": a small marked block in Scripts/__startup.lua that runs this script
 -- when REAPER starts. Nothing else in __startup.lua is touched.
@@ -4439,40 +4536,36 @@ local RT_SAVE_DELAY = 0.5
 local RT_COL_DIM, RT_COL_OK, RT_COL_ERR, RT_COL_WARN = 0x9A9A9A, 0x5FB36A, 0xC2413B, 0xD9A441
 local function rt_rgba(rgb, a) return ((rgb & 0xFFFFFF) << 8) | (a or 0xFF) end
 
-function rt_push_reaper_palette(ctx)
-  local r, g, b = reaper.ColorFromNative(tt_theme_bg_native())
-  r, g, b = r * 0.35, g * 0.35, b * 0.35
-  local function shade(k)
-    local function f(c) return math.floor(c + (255 - c) * k + 0.5) end
-    return (f(r) << 24) | (f(g) << 16) | (f(b) << 8) | 0xFF
-  end
-  local list = {
-    { "Col_WindowBg", shade(0) }, { "Col_ChildBg", shade(0) }, { "Col_PopupBg", shade(0.05) },
-    { "Col_TitleBg", shade(0.06) }, { "Col_TitleBgActive", shade(0.12) }, { "Col_TitleBgCollapsed", shade(0.06) },
-    { "Col_FrameBg", shade(0.12) }, { "Col_FrameBgHovered", shade(0.18) }, { "Col_FrameBgActive", shade(0.24) },
-    { "Col_Button", shade(0.14) }, { "Col_ButtonHovered", shade(0.22) }, { "Col_ButtonActive", shade(0.30) },
-    { "Col_Header", shade(0.14) }, { "Col_HeaderHovered", shade(0.20) }, { "Col_HeaderActive", shade(0.26) },
-    { "Col_Tab", shade(0.10) }, { "Col_TabHovered", shade(0.22) }, { "Col_TabSelected", shade(0.26) },
-    { "Col_TabDimmed", shade(0.10) }, { "Col_TabDimmedSelected", shade(0.20) },
-    { "Col_TableHeaderBg", shade(0.14) }, { "Col_TableBorderStrong", shade(0.22) },
-    { "Col_TableBorderLight", shade(0.16) }, { "Col_TableRowBgAlt", shade(0.04) },
-    { "Col_Separator", shade(0.20) }, { "Col_SeparatorHovered", shade(0.30) }, { "Col_SeparatorActive", shade(0.40) },
-    { "Col_ScrollbarBg", shade(0.02) }, { "Col_ScrollbarGrab", shade(0.22) },
-    { "Col_ScrollbarGrabHovered", shade(0.30) }, { "Col_ScrollbarGrabActive", shade(0.38) },
-    { "Col_ResizeGrip", shade(0.18) }, { "Col_ResizeGripHovered", shade(0.30) }, { "Col_ResizeGripActive", shade(0.40) },
-    { "Col_CheckMark", 0xE6E6E6FF }, { "Col_SliderGrab", 0xA8A8A8FF }, { "Col_SliderGrabActive", 0xE6E6E6FF },
-    { "Col_TextSelectedBg", shade(0.30) },
-  }
-  local n = 0
-  for _, e in ipairs(list) do
-    local ok, idx = pcall(function() return ImGui[e[1]] end)
-    if ok and idx then
-      ImGui.PushStyleColor(ctx, idx, e[2])
-      n = n + 1
-    end
-  end
-  return n
+-- Colour theme and text size of the windows, kept in REAPER's ExtState
+TTL.theme_id = reaper.GetExtState(RT_EXT, "theme")
+if TTL.theme_id == "" then TTL.theme_id = "slate" end
+TTL.font_size = math.max(10, math.min(28, floor(tonumber(reaper.GetExtState(RT_EXT, "text_size")) or RT_FONT_SIZE)))
+TTL.last_dock = floor(tonumber(reaper.GetExtState(RT_EXT, "last_dock")) or -1)
+if TTL.last_dock > -1 or TTL.last_dock < -16 then TTL.last_dock = -1 end
+
+function TTL.apply_theme()
+  if TTL.theme_now == TTL.theme_id then return end
+  TTL.theme_now = TTL.theme_id
+  local look = TTL.look
+  look.set(TTL.themes.get(TTL.theme_id))
+  TTL.ACCENT = look.accent
+  RT_COL_DIM, RT_COL_OK, RT_COL_ERR, RT_COL_WARN = look.dim, look.ok, look.err, look.warn
 end
+
+-- Title bar of Settings and Help, as high as in the other Lolol scripts: around their Begin only
+function TTL.push_thin_title(ctx) ImGui.PushStyleVar(ctx, ImGui.StyleVar_FramePadding, 4, 3) end
+
+-- Keyboard focus of the window being drawn
+function TTL.has_focus(ctx) return ImGui.IsWindowFocused(ctx, ImGui.FocusedFlags_ChildWindows) end
+-- Escape, when it was not for a text being typed or an open menu (TTL.was_busy: one frame ago)
+function TTL.escape(ctx) return not TTL.was_busy and ImGui.IsKeyPressed(ctx, ImGui.Key_Escape, false) end
+-- Button at the right end of the current line
+function TTL.right_button(ctx, label, w)
+  ImGui.SetCursorPosX(ctx, ImGui.GetCursorPosX(ctx) + math.max(0, ImGui.GetContentRegionAvail(ctx) - w))
+  return theme.button(label, w)
+end
+
+function TTL.toggle_dock() TTL.ask_dock = RuleEditor.docked and 0 or TTL.last_dock end
 
 local function rt_load_imgui()
   if ImGui == nil then
@@ -4483,6 +4576,8 @@ local function rt_load_imgui()
       if ok and api then
         ImGui = api
         theme = require "theme"
+        TTL.themes, TTL.look = require "themes", require "look"
+        TTL.look.init(ImGui)
       end
     end
   end
@@ -4545,11 +4640,14 @@ local function rt_row_begin(ctx, b)
     return row
   end
   local hidden = b.visible == false
-  local ha = math.max(0.1, math.min(1, tonumber(main_menu.hidden_alpha) or 0.5))
+  local ha = math.max(0.2, math.min(1, tonumber(main_menu.hidden_alpha) or 0.55))
   if hidden then
     row.text_col = (ImGui.GetStyleColor(ctx, ImGui.Col_Text) & ~0xFF) | floor(ha * 255 + 0.5)
     rt_row_text_push(ctx, row)
   end
+  -- the name is drawn on the colour of the bar, whatever the theme of the window
+  row.name_col = ((0.299 * br + 0.587 * bg + 0.114 * bb) / 255 > 0.6 and 0x10101000 or 0xF0F0F000)
+                 | (hidden and floor(ha * 255 + 0.5) or 0xFF)
   local rgb = tt_tag_rgb(b) or TT_DEFAULT_RGB
   if rgb then
     local r, g, bl = (rgb >> 16) & 255, (rgb >> 8) & 255, rgb & 255
@@ -4781,6 +4879,7 @@ local function rt_grip_zone(ctx, id, w, b, can_move, why)
       ImGui.EndDragDropTarget(ctx)
     end
   end
+  if TTL.quiet then hovered = false end
   if hovered then RuleEditor.grip_hot = b.id end
   return clicked, drop, hovered
 end
@@ -4928,16 +5027,45 @@ local function rt_add_from_selection()
   store_btns()
 end
 
-local function rt_add_folder_tags()
-  local nmiss = count_missing_folder_tags()
-  if nmiss == 0 then
-    reaper.ShowMessageBox("Every folder track already has its tag: nothing to create.", "Lolol Track Tags", 0)
-  elseif reaper.ShowMessageBox(("Warning: %d tag%s will be created (one per folder track without a tag).\n\nContinue?")
-           :format(nmiss, nmiss > 1 and "s" or ""), "Lolol Track Tags", 1) == 1 then
-    tt_undo_push(("create %d folder tag%s"):format(nmiss, nmiss > 1 and "s" or ""))
-    rt_filter_show("folder parent")
-    create_buttons_from_folder_parents(false)
+-- Button "+ Folder tag": the folders without a tag, the selected ones first
+local function rt_folder_menu(ctx, FS)
+  ImGui.SetNextWindowSizeConstraints(ctx, FS * 14, 0, FS * 40, FS * 32)
+  if not ImGui.BeginPopup(ctx, "foldermenu") then return end
+  if ImGui.IsKeyPressed(ctx, ImGui.Key_Escape, false) then ImGui.CloseCurrentPopup(ctx) end
+  local folders = tt_missing_folders()
+  local pick
+  if #folders == 0 then
+    ImGui.TextColored(ctx, rt_rgba(RT_COL_DIM), "Every folder track already has its tag")
+  else
+    local any = false
+    for i, f in ipairs(folders) do
+      if f.selected then
+        any = true
+        if ImGui.Selectable(ctx, "Selected folder: " .. f.name .. "##sel" .. i) then pick = f.tr end
+      end
+    end
+    if any then ImGui.Separator(ctx) end
+    ImGui.TextColored(ctx, rt_rgba(RT_COL_DIM), "Choose a folder")
+    for i, f in ipairs(folders) do
+      if ImGui.Selectable(ctx, ("    "):rep(f.depth) .. f.name .. "##f" .. i) then pick = f.tr end
+    end
+    ImGui.Separator(ctx)
+    if ImGui.Selectable(ctx, ("All folders (%d)..."):format(#folders)) then pick = #folders end
   end
+  ImGui.EndPopup(ctx)
+  if not pick then return end
+  if type(pick) == "number" then
+    if create_all_folder_tags(pick) then rt_filter_show("folder parent") end
+    return
+  end
+  local after = rt_insert_point()
+  local b = create_folder_tag(pick)
+  if not b then return end
+  rt_filter_show("folder parent")
+  tt_place_after(b.id, after)
+  rt_select_new({ [b.id] = true }, b.id)
+  update_button_positions()
+  store_btns()
 end
 
 -- Remove rows (tags and separators)
@@ -5074,7 +5202,7 @@ function rule_editor_close()
   local E = RuleEditor
   rt_save_now()
   E.open = false
-  E.help_open = false
+  E.help_open, E.settings = false, nil
   E.ctx, E.font = nil, nil
 end
 
@@ -5096,7 +5224,6 @@ function rule_editor_open(btn)
   rt_ensure_ctx()
   E.open = true
   E.geom_applied, E.geom_frames = false, 0
-  E.settings_grown = false
   E.just_opened = true
   GUI.pending_focus_arrange = false
   E.proj = reaper.EnumProjects(-1, "")
@@ -5119,14 +5246,13 @@ function rule_editor_toggle_last_tab()
   local E = RuleEditor
   if E.open then E.close_requested = true; return end
   local last = reaper.GetExtState(RT_EXT, "last_tab")
-  if last ~= "tags" and last ~= "settings" and last ~= "syntax" and last ~= "overview" then
+  if last ~= "tags" and last ~= "syntax" and last ~= "overview" then
     last = "tags"
   end
   rule_editor_open_tab(last)
 end
 
 local function rt_remember_tab(key)
-  if key ~= "settings" then RuleEditor.settings_grown = false end
   if RuleEditor.last_tab ~= key then
     RuleEditor.last_tab = key
     reaper.SetExtState(RT_EXT, "last_tab", key, true)
@@ -5216,11 +5342,40 @@ local function rt_children_combo(ctx, b, list)
   end
 end
 
+RT_SLOT_TIP = "Slot: the number of this tag for the keyboard shortcuts.\n" ..
+              "In the Action List, search \"tag slot\" and give a shortcut to:\n" ..
+              "Toggle tag slot (= left click), Scroll to tag slot (= right click, scroll only).\n" ..
+              "The bar must be open, and the tag visible in it."
+
+local function rt_slot_combo(ctx, b)
+  ImGui.SetNextItemWidth(ctx, -1)
+  if ImGui.BeginCombo(ctx, "##slot", b.slot and tostring(b.slot) or "--", ImGui.ComboFlags_HeightLarge) then
+    local new
+    if ImGui.Selectable(ctx, "--", not b.slot) then new = 0 end
+    for i = 1, TT_SLOT_COUNT do
+      local o = tag_in_slot(i)
+      if ImGui.Selectable(ctx, o and (i .. "   (" .. (o.lbl or "") .. ")##" .. i) or tostring(i), b.slot == i) then
+        new = i
+      end
+      if o and o ~= b then ImGui.SetItemTooltip(ctx, "Used by this tag: choosing it here takes it from there") end
+    end
+    ImGui.EndCombo(ctx)
+    if new and new ~= (b.slot or 0) then
+      rt_push_undo(nil, "tag slot")
+      local o = new > 0 and tag_in_slot(new)
+      if o then o.slot = nil end
+      b.slot = new > 0 and new or nil
+      RuleEditor.dirty_at = reaper.time_precise()
+    end
+  end
+  if ImGui.IsItemHovered(ctx) then ImGui.SetTooltip(ctx, RT_SLOT_TIP) end
+end
+
 ------------------------------------------------------------ rule table
 ------------------------------------------------------------ header row with a "show / hide all" box
 local function rt_headers_row_vis(ctx, ncolumns, centred, vis_col, state, tips)
   local clicked
-  ImGui.PushStyleColor(ctx, ImGui.Col_TableHeaderBg, ImGui.GetStyleColor(ctx, ImGui.Col_ButtonActive))
+  ImGui.PushStyleColor(ctx, ImGui.Col_Text, TTL.look.C.accent)   -- as in Lolol_Action List
   ImGui.TableNextRow(ctx, ImGui.TableRowFlags_Headers)
   for c = 0, ncolumns - 1 do
     if ImGui.TableSetColumnIndex(ctx, c) then
@@ -5346,8 +5501,9 @@ local function rt_draw_tags_table(ctx, FS, height, rows, nums, results, can_move
               | ImGui.TableFlags_RowBg | ImGui.TableFlags_ScrollY
               | ImGui.TableFlags_SizingStretchProp
               | ImGui.TableFlags_Resizable
-  if not ImGui.BeginTable(ctx, "tags_all", 13, flags, 0, height) then return end
+  if not ImGui.BeginTable(ctx, "tags_all", 14, flags, 0, height) then return end
   rt_push_rows(ctx, FS)
+  TTL.push_list(ctx)
 
   local NR = ImGui.TableColumnFlags_NoResize
   local FIX, STRETCH = ImGui.TableColumnFlags_WidthFixed | NR, ImGui.TableColumnFlags_WidthStretch | NR
@@ -5375,17 +5531,19 @@ local function rt_draw_tags_table(ctx, FS, height, rows, nums, results, can_move
   ImGui.TableSetupColumn(ctx, "Children",         FIX, FS * 5)
   ImGui.TableSetupColumn(ctx, "Fl",               FIX, FS * 2.2)
   ImGui.TableSetupColumn(ctx, "Hits",             FIX, FS * 3.5)
+  ImGui.TableSetupColumn(ctx, "Slot",             FIX, FS * 4)
   ImGui.TableSetupColumn(ctx, "##menu",           FIX, MENU_W)
   ImGui.TableSetupScrollFreeze(ctx, 0, 1)
   do
     local padx = ImGui.GetStyleVar(ctx, ImGui.StyleVar_WindowPadding)
-    local fixed = col0 + FS * (5.2 + 6 + 2.4 + 2.2 + 10.5 + 5 + 2.2 + 3.5) + math.max(FS * 4, COL_W) + 6 + MENU_W
+    local fixed = col0 + FS * (5.2 + 6 + 2.4 + 2.2 + 10.5 + 5 + 2.2 + 3.5 + 4) + math.max(FS * 4, COL_W) + 6 + MENU_W
     fixed = fixed + (E.name_col_w or NAME_W0)
-    rt_need(fixed + FS * 6 + 13 * 2 * cpx + 2 * padx
+    rt_need(fixed + FS * 6 + 14 * 2 * cpx + 2 * padx
             + ImGui.GetStyleVar(ctx, ImGui.StyleVar_ScrollbarSize), nil)
   end
-  local allv = rt_headers_row_vis(ctx, 13, { [4] = true, [6] = true, [10] = true, [11] = true }, 1, rt_vis_state(rows),
-                                  { [5] = "Pattern: rule tags\nTracks: selection and folder tags" })
+  local allv = rt_headers_row_vis(ctx, 14, { [4] = true, [6] = true, [10] = true, [11] = true }, 1, rt_vis_state(rows),
+                                  { [5] = "Pattern: rule tags\nTracks: selection and folder tags",
+                                    [12] = RT_SLOT_TIP })
   if allv ~= nil then
     local tags = {}
     for _, b in ipairs(rows) do
@@ -5495,7 +5653,9 @@ local function rt_draw_tags_table(ctx, FS, height, rows, nums, results, can_move
       ImGui.TableSetColumnIndex(ctx, 2)
       E.name_col_w = ImGui.GetContentRegionAvail(ctx)
       rt_name_button_begin(ctx, row, b, isz)
+      ImGui.PushStyleColor(ctx, ImGui.Col_Text, row.name_col)
       local rvl, lbl = ImGui.InputTextWithHint(ctx, "##label", "(name)", b.lbl or "")
+      ImGui.PopStyleColor(ctx)
       rt_name_button_end(ctx)
       if ImGui.IsItemActivated(ctx) then
         rt_select_row(b)
@@ -5538,7 +5698,7 @@ local function rt_draw_tags_table(ctx, FS, height, rows, nums, results, can_move
       ImGui.TableSetColumnIndex(ctx, 5)
       if is_rule then
         local perr, ppos = res.err, res.errpos
-        if perr then ImGui.PushStyleColor(ctx, ImGui.Col_FrameBg, rt_rgba(0x5A2320)) end
+        if perr then ImGui.PushStyleColor(ctx, ImGui.Col_FrameBg, rt_rgba(TTL.look.err_field)) end
         ImGui.SetNextItemWidth(ctx, -1)
         local rvp, pat = ImGui.InputText(ctx, "##pat", r.pattern)
         if perr then ImGui.PopStyleColor(ctx) end
@@ -5653,9 +5813,12 @@ local function rt_draw_tags_table(ctx, FS, height, rows, nums, results, can_move
         theme.center_text(tostring(n))
         rt_row_text(ctx, row, tostring(n))
       end
+
+      ImGui.TableSetColumnIndex(ctx, 12)
+      rt_slot_combo(ctx, b)
     end
 
-    ImGui.TableSetColumnIndex(ctx, 12)
+    ImGui.TableSetColumnIndex(ctx, 13)
     rt_row_text_pop(ctx, row)
     local menu = theme.icon_button("...", true)
     if menu or rt_row_right_clicked(ctx, row) then
@@ -5663,6 +5826,7 @@ local function rt_draw_tags_table(ctx, FS, height, rows, nums, results, can_move
       ImGui.OpenPopup(ctx, "rowmenu")
     end
     if ImGui.BeginPopup(ctx, "rowmenu") then
+      if ImGui.IsKeyPressed(ctx, ImGui.Key_Escape, false) then ImGui.CloseCurrentPopup(ctx) end
       local p = rt_row_menu(ctx, rows, b, results)
       if p then pending = p end
       ImGui.EndPopup(ctx)
@@ -5671,6 +5835,7 @@ local function rt_draw_tags_table(ctx, FS, height, rows, nums, results, can_move
     ImGui.PopID(ctx)
   end
   end
+  TTL.pop_list(ctx)
   rt_pop_rows(ctx)
   ImGui.EndTable(ctx)
   return pending
@@ -5714,8 +5879,9 @@ local function rt_action_bar(ctx, FS, rows)
     ImGui.SetTooltip(ctx, "New tag from the selected tracks\n(under the selected row).")
   end
   ImGui.SameLine(ctx)
-  if rt_plus_button(ctx, "Folder tags") then rt_add_folder_tags() end
-  if ImGui.IsItemHovered(ctx) then ImGui.SetTooltip(ctx, "New tag for every folder track that has none.") end
+  if rt_plus_button(ctx, "Folder tag") then ImGui.OpenPopup(ctx, "foldermenu") end
+  if ImGui.IsItemHovered(ctx) then ImGui.SetTooltip(ctx, "New tag for a folder track\n(choose it in the list).") end
+  rt_folder_menu(ctx, FS)
   ImGui.SameLine(ctx)
   ImGui.BeginDisabled(ctx, main_menu.button_ordering ~= 3)
   if rt_plus_button(ctx, "Separator") then rt_add_separator() end
@@ -5775,11 +5941,13 @@ end
 
 function rt_footer_close(ctx, FS, startx, availw, extra)
   local E = RuleEditor
-  local wclose, whelp, gap = FS * 6.5, FS * 4.5, FS * 0.4
+  local wclose, whelp, wset, gap = FS * 6.5, FS * 4.5, FS * 6, FS * 0.4
   local x2 = ImGui.GetItemRectMax(ctx)
   local padx = ImGui.GetStyleVar(ctx, ImGui.StyleVar_WindowPadding)
-  rt_need(x2 - (E.win_x or 0) + FS + whelp + gap + wclose + padx + (extra or 0), nil)
-  ImGui.SameLine(ctx, startx + availw - wclose - gap - whelp)
+  rt_need(x2 - (E.win_x or 0) + FS + wset + gap + whelp + gap + wclose + padx + (extra or 0), nil)
+  ImGui.SameLine(ctx, startx + availw - wclose - whelp - wset - 2 * gap)
+  if theme.button("Settings", wset) then E.settings = E.settings or "ask" end
+  ImGui.SameLine(ctx, 0, gap)
   if theme.button("Help", whelp) then E.help_open = true end
   ImGui.SameLine(ctx, 0, gap)
   if theme.button("Close", wclose) then E.close_requested = true end
@@ -5867,7 +6035,7 @@ local function rt_draw_tester(ctx, FS, w, h)
   ImGui.EndChild(ctx)
 end
 
------------------------------------------------------------- settings tab
+------------------------------------------------------------ settings window
 -- Small tick box, the size of the ones in the tables (same padding as the table rows)
 local function rt_small_checkbox(ctx, FS, label, value)
   rt_push_rows(ctx, FS)
@@ -5909,21 +6077,13 @@ local function st_buttons_changed()
   store_state()
 end
 
-local function rt_draw_settings_tab(ctx, FS)
+local function rt_draw_settings(ctx, FS)
   local m = main_menu
-  local E = RuleEditor
-  local availw = ImGui.GetContentRegionAvail(ctx)
-  local footh = ImGui.GetFrameHeightWithSpacing(ctx) + FS * 0.5
-  local _, availh = ImGui.GetContentRegionAvail(ctx)
-  local childh = math.max(FS * 10, availh - footh)
-  rt_need_height(ctx, FS * 10 + footh)
-  if ImGui.BeginChild(ctx, "settings_body", 0, childh) then
-
+  do
     theme.section("Configuration")
     if theme.button("Load configuration...") then config_load() end
     ImGui.SameLine(ctx)
     if theme.button("Save configuration...") then config_save() end
-    rt_need_row(ctx, ImGui.GetStyleVar(ctx, ImGui.StyleVar_ScrollbarSize))
     ImGui.SameLine(ctx)
     ImGui.TextColored(ctx, rt_rgba(RT_COL_DIM), TT_LAST_CONFIG and ("Last: " .. TT_LAST_CONFIG) or "")
     ImGui.TextColored(ctx, rt_rgba(RT_COL_DIM), "Presets folder: " .. RuleStore.dir)
@@ -5972,13 +6132,19 @@ local function rt_draw_settings_tab(ctx, FS)
       st_check(ctx, "Show search box", "show_search_box", function()
         update_button_positions(); update_visibility() end)
       st_check(ctx, "Show track count on tags", "show_track_count")
-      st_check(ctx, "Own bar background colour", "bar_bg_custom", tt_apply_bar_bg)
-      ImGui.SameLine(ctx)
-      local cur = tonumber(m.bar_bg_color) or 0x202020
-      if not m.bar_bg_custom then
-        local tr, tg, tb = reaper.ColorFromNative(tt_theme_bg_native())
-        cur = (tr << 16) | (tg << 8) | tb
+      ImGui.Text(ctx, "Bar background:")
+      local mode = m.bar_bg_custom and 3 or m.bar_bg_theme and 2 or 1
+      for i, lbl in ipairs({ "REAPER theme", "Color theme", "Own colour" }) do
+        ImGui.SameLine(ctx, 0, FS)
+        if rt_small_radio(ctx, FS, lbl .. "##barmode", mode == i) and mode ~= i then
+          m.bar_bg_custom, m.bar_bg_theme = i == 3, i == 2
+          tt_apply_bar_bg()
+          store_state()
+        end
       end
+      ImGui.SameLine(ctx)
+      local cr, cg, cb = reaper.ColorFromNative(GUI.bg_col_int)
+      local cur = (cr << 16) | (cg << 8) | cb
       do -- swatch the size of a tick box, centred on the row
         rt_push_rows(ctx, FS)
         local full = ImGui.GetFrameHeight(ctx)
@@ -5992,9 +6158,10 @@ local function rt_draw_settings_tab(ctx, FS)
         TTL.swatch_outline(ctx, cur)
         if ImGui.IsItemHovered(ctx) then
           ImGui.SetTooltip(ctx, m.bar_bg_custom and "Colour of the bar (click to change it)"
-                                               or "Colour of the REAPER theme (click to choose your own)")
+                                               or "Colour of the bar (click to choose your own)")
         end
         if ImGui.BeginPopup(ctx, "##barbg_pick") then
+          if ImGui.IsKeyPressed(ctx, ImGui.Key_Escape, false) then ImGui.CloseCurrentPopup(ctx) end
           local rvc, nc = ImGui.ColorPicker3(ctx, "##barbg_picker", cur, ImGui.ColorEditFlags_NoSidePreview)
           if rvc then m.bar_bg_custom, m.bar_bg_color = true, nc & 0xFFFFFF; tt_apply_bar_bg(); store_state() end
           ImGui.EndPopup(ctx)
@@ -6003,12 +6170,6 @@ local function rt_draw_settings_tab(ctx, FS)
       st_check(ctx, "Show tag type icons", "show_type_icons", update_button_positions)
       st_check(ctx, "Show \"+ track\" button (new tag from the selected track)", "show_plus_button",
         update_button_positions)
-      rt_push_rows(ctx, FS)
-      ImGui.SetNextItemWidth(ctx, FS * 9)
-      local rvh, ha = ImGui.SliderInt(ctx, "Hidden tags opacity (Tags tab)",
-                                      floor((tonumber(m.hidden_alpha) or 0.5) * 100 + 0.5), 10, 100, "%d%%")
-      if rvh then m.hidden_alpha = ha / 100; store_state() end
-      rt_pop_rows(ctx)
 
       theme.section("Behaviour", true)
       ImGui.Text(ctx, "Sort buttons")
@@ -6073,24 +6234,128 @@ local function rt_draw_settings_tab(ctx, FS)
       ImGui.EndTable(ctx)
     end
 
-    local extra = ImGui.GetCursorPosY(ctx) + FS * 0.6 - childh
-    if extra > 1 and not E.settings_grown and not E.docked and E.win_w then
-      E.settings_grown = true
-      local target = E.win_h + extra
-      local okv, vp = pcall(ImGui.GetMainViewport, ctx)
-      if okv and vp then
-        local _, vy = ImGui.Viewport_GetWorkPos(vp)
-        local _, vh = ImGui.Viewport_GetWorkSize(vp)
-        target = math.min(target, vy + vh - (E.win_y or vy) - FS)
+    theme.section("Interface", true)
+    rt_push_rows(ctx, FS)
+    ImGui.SetNextItemWidth(ctx, FS * 12)
+    local cur = TTL.themes.get(TTL.theme_id)
+    if ImGui.BeginCombo(ctx, "Color theme", cur.name, ImGui.ComboFlags_HeightLargest) then
+      for _, t in ipairs(TTL.themes.list) do
+        if ImGui.Selectable(ctx, t.name .. "##" .. t.id, t == cur) then
+          TTL.theme_id = t.id
+          reaper.SetExtState(RT_EXT, "theme", t.id, true)
+          tt_apply_bar_bg()
+        end
       end
-      if target > E.win_h + 1 then E.grow_to = { E.win_w, target } end
+      ImGui.EndCombo(ctx)
     end
+    ImGui.SetNextItemWidth(ctx, FS * 12)
+    local _, size = ImGui.SliderInt(ctx, "Text size", TTL.new_size or TTL.font_size, 10, 28)
+    if ImGui.IsItemDeactivatedAfterEdit(ctx) then
+      TTL.font_size = math.max(10, math.min(28, size))
+      reaper.SetExtState(RT_EXT, "text_size", tostring(TTL.font_size), true)
+    end
+    TTL.new_size = ImGui.IsItemActive(ctx) and size or nil -- applied when the slider is released
+    ImGui.SetNextItemWidth(ctx, FS * 12)
+    local rvh, ha = ImGui.SliderInt(ctx, "Greyed line opacity",
+                                    floor((tonumber(m.hidden_alpha) or 0.55) * 100 + 0.5), 20, 100, "%d%%")
+    if rvh then m.hidden_alpha = ha / 100; store_state() end
+    if ImGui.IsItemHovered(ctx) then ImGui.SetTooltip(ctx, "Tags that are not visible in the bar, in the list of the Tags tab") end
+    rt_pop_rows(ctx)
+    if TTL.linux then
+      local rvf, vf = rt_small_checkbox(ctx, FS, "Linux only: system window frame (lets the window go past the screen edges)", TTL.frame)
+      if rvf then
+        TTL.frame = vf
+        reaper.SetExtState(RT_EXT, "system_frame", vf and "1" or "0", true)
+      end
+    end
+  end
+end
+
+-- Opened by the Settings button, the window menu or the menu of the bar
+function TTL.settings_window(ctx, FS)
+  local E = RuleEditor
+  if not E.settings then return end
+  local id = "Settings##tt_settings"
+  if E.settings ~= "open" then
+    E.settings, E.settings_busy = "open", true
+    ImGui.OpenPopup(ctx, id)
+  end
+  local max_h = FS * 60
+  local okv, vp = pcall(ImGui.GetMainViewport, ctx)
+  if okv and vp then
+    local _, vh = ImGui.Viewport_GetWorkSize(vp)
+    max_h = math.max(FS * 16, vh - FS * 5)
+  end
+  ImGui.SetNextWindowSize(ctx, FS * 74, math.min(FS * 58, max_h), ImGui.Cond_Appearing)
+  ImGui.SetNextWindowSizeConstraints(ctx, FS * 40, FS * 14, 1e6, max_h)
+  TTL.push_thin_title(ctx)
+  -- background of a normal window: with the one of a popup, the margin under the title bar has
+  -- the colour of the bar and makes it look taller
+  ImGui.PushStyleColor(ctx, ImGui.Col_PopupBg, ImGui.GetStyleColor(ctx, ImGui.Col_WindowBg))
+  local visible, open = ImGui.BeginPopupModal(ctx, id, true, ImGui.WindowFlags_NoCollapse | ImGui.WindowFlags_NoDocking)
+  ImGui.PopStyleColor(ctx)
+  ImGui.PopStyleVar(ctx)
+  if not visible then
+    if not open or not ImGui.IsPopupOpen(ctx, id) then E.settings = nil end
+    return
+  end
+  local h = select(2, ImGui.GetContentRegionAvail(ctx)) - ImGui.GetFrameHeightWithSpacing(ctx)
+  if ImGui.BeginChild(ctx, "settings_body", 0, math.max(FS * 6, h)) then
+    rt_draw_settings(ctx, FS)
     ImGui.EndChild(ctx)
   end
-  ImGui.Spacing(ctx)
-  local hx = ImGui.GetCursorPosX(ctx)
-  ImGui.Dummy(ctx, 1, 1)
-  rt_footer_close(ctx, FS, hx, availw)
+  local close = not open
+  if theme.button(E.docked and "Undock" or "Dock", FS * 6) then
+    TTL.toggle_dock()
+    close = true
+  end
+  ImGui.SameLine(ctx)
+  if TTL.right_button(ctx, "Close", FS * 6.5) then close = true end
+  -- Escape closes the window, unless it was for a field, a list or a small window
+  local busy = ImGui.IsAnyItemActive(ctx) or ImGui.IsPopupOpen(ctx, "##barbg_pick")
+  if not busy and not E.settings_busy and ImGui.IsKeyPressed(ctx, ImGui.Key_Escape, false) then close = true end
+  E.settings_busy = busy
+  if close then
+    E.settings = nil
+    ImGui.CloseCurrentPopup(ctx)
+  end
+  ImGui.EndPopup(ctx)
+end
+
+-- Menu of the window: menu button of the title bar, or right-click on an empty place
+function TTL.window_menu(ctx)
+  local E = RuleEditor
+  if TTL.menu_click then
+    TTL.menu_click = nil
+    ImGui.OpenPopup(ctx, "windowmenu")
+  elseif not E.settings and ImGui.IsMouseClicked(ctx, ImGui.MouseButton_Right) and not ImGui.IsAnyItemHovered(ctx)
+     and not ImGui.IsPopupOpen(ctx, "", ImGui.PopupFlags_AnyPopup)
+     and ImGui.IsWindowHovered(ctx, ImGui.HoveredFlags_ChildWindows) then
+    ImGui.OpenPopup(ctx, "windowmenu")
+  end
+  if ImGui.BeginPopup(ctx, "windowmenu") then
+    if ImGui.IsKeyPressed(ctx, ImGui.Key_Escape, false) then ImGui.CloseCurrentPopup(ctx) end
+    if ImGui.MenuItem(ctx, "Settings...") then E.settings = "ask" end
+    if ImGui.MenuItem(ctx, "Help...") then E.help_open = true end
+    ImGui.Separator(ctx)
+    if ImGui.MenuItem(ctx, E.docked and "Undock" or "Dock") then TTL.toggle_dock() end
+    if ImGui.MenuItem(ctx, "Close") then E.close_requested = true end
+    ImGui.EndPopup(ctx)
+  end
+end
+
+-- Lists: nothing lights up under the mouse while the tags window does not have the focus (the
+-- mouse is seen even through the window of another program). Around the content of a table.
+function TTL.push_list(ctx)
+  TTL.quiet = not ImGui.IsWindowFocused(ctx, ImGui.FocusedFlags_AnyWindow)
+  if not TTL.quiet then return end
+  ImGui.PushStyleColor(ctx, ImGui.Col_HeaderHovered, 0)
+  ImGui.PushStyleColor(ctx, ImGui.Col_FrameBgHovered, ImGui.GetStyleColor(ctx, ImGui.Col_FrameBg))
+  ImGui.PushStyleColor(ctx, ImGui.Col_ButtonHovered, ImGui.GetStyleColor(ctx, ImGui.Col_Button))
+end
+function TTL.pop_list(ctx)
+  if TTL.quiet then ImGui.PopStyleColor(ctx, 3) end
+  TTL.quiet = nil
 end
 
 ------------------------------------------------------------ Select / Update
@@ -6202,7 +6467,7 @@ local function rt_draw_tags_tab(ctx, FS, all)
 
   local pending = rt_draw_tags_table(ctx, FS, math.max(tableh, FS * 6), rows, nums, results, can_move, why)
   if #all == 0 then
-    ImGui.TextColored(ctx, rt_rgba(RT_COL_DIM), "No tag yet -- click + Rule tag, + Selection tag or + Folder tags.")
+    ImGui.TextColored(ctx, rt_rgba(RT_COL_DIM), "No tag yet -- click + Rule tag, + Selection tag or + Folder tag.")
   end
   ImGui.Spacing(ctx)
   local pa = rt_action_bar(ctx, FS, rows)
@@ -6212,7 +6477,7 @@ local function rt_draw_tags_tab(ctx, FS, all)
 
   if ImGui.IsWindowFocused(ctx, ImGui.FocusedFlags_RootAndChildWindows) and not ImGui.IsAnyItemActive(ctx)
      and not ImGui.IsPopupOpen(ctx, "", ImGui.PopupFlags_AnyPopupId) then
-    if ImGui.IsKeyPressed(ctx, ImGui.Key_Escape) then E.multi = {} end
+    if E.multi and next(E.multi) and TTL.escape(ctx) then E.multi, TTL.esc_used = {}, true end
     if ImGui.IsKeyPressed(ctx, ImGui.Key_Delete) then
       local sel = {}
       for _, b in ipairs(rows) do
@@ -6300,7 +6565,6 @@ local function rt_draw_syntax_tab(ctx, FS)
 end
 
 ------------------------------------------------------------ overview tab
-local RT_COL_UNTAGGED = 0xE68C5A
 local rt_type_image
 
 local RT_OV_KINDS = { { "rule", "Rules", "rules" }, { "selection", "Selection", "selection" },
@@ -6352,7 +6616,7 @@ local function rt_overview_rows()
 end
 
 local function rt_overview_headers(ctx)
-  ImGui.PushStyleColor(ctx, ImGui.Col_TableHeaderBg, ImGui.GetStyleColor(ctx, ImGui.Col_ButtonActive))
+  ImGui.PushStyleColor(ctx, ImGui.Col_Text, TTL.look.C.accent)   -- as in Lolol_Action List
   ImGui.TableNextRow(ctx, ImGui.TableRowFlags_Headers)
   for c = 0, 5 do
     if ImGui.TableSetColumnIndex(ctx, c) then
@@ -6379,7 +6643,7 @@ local function rt_draw_overview_tab(ctx, FS)
   local total = #rows
   ImGui.Text(ctx, string.format("%d tracks:  %d tagged,", total, ntag))
   ImGui.SameLine(ctx)
-  ImGui.TextColored(ctx, rt_rgba(RT_COL_UNTAGGED), string.format("%d untagged", total - ntag))
+  ImGui.TextColored(ctx, rt_rgba(RT_COL_WARN), string.format("%d untagged", total - ntag))
   ImGui.SameLine(ctx, 0, FS * 2)
   local rv, v = rt_small_checkbox(ctx, FS, "Untagged only", E.ov_untagged == true)
   if rv then E.ov_untagged = v end
@@ -6396,6 +6660,7 @@ local function rt_draw_overview_tab(ctx, FS)
   rt_need_height(ctx, FS * 6 + footh)
   if ImGui.BeginTable(ctx, "overview3", 6, flags, 0, math.max(FS * 6, availh - footh)) then
     rt_push_rows(ctx, FS)
+    TTL.push_list(ctx)
     local FIX, STRETCH = ImGui.TableColumnFlags_WidthFixed, ImGui.TableColumnFlags_WidthStretch
     ImGui.TableSetupScrollFreeze(ctx, 0, 1)
     ImGui.TableSetupColumn(ctx, "#", FIX, FS * 3)
@@ -6410,7 +6675,12 @@ local function rt_draw_overview_tab(ctx, FS)
         ImGui.TableNextRow(ctx)
         ImGui.TableSetColumnIndex(ctx, 0)
         local sel = reaper.IsTrackSelected(r.tr)
-        if ImGui.Selectable(ctx, tostring(r.n) .. "##ov" .. r.n, sel, ImGui.SelectableFlags_SpanAllColumns) then
+        -- without the focus, a selected line keeps its colour under the mouse
+        local keep = TTL.quiet and sel
+        if keep then ImGui.PushStyleColor(ctx, ImGui.Col_HeaderHovered, ImGui.GetStyleColor(ctx, ImGui.Col_Header)) end
+        local hit = ImGui.Selectable(ctx, tostring(r.n) .. "##ov" .. r.n, sel, ImGui.SelectableFlags_SpanAllColumns)
+        if keep then ImGui.PopStyleColor(ctx) end
+        if hit then
           reaper.SetOnlyTrackSelected(r.tr)
           scroll_to_track(r.tr)
           reaper.UpdateArrange()
@@ -6426,7 +6696,7 @@ local function rt_draw_overview_tab(ctx, FS)
         end
         if r.ntags == 0 then
           ImGui.TableSetColumnIndex(ctx, 3)
-          ImGui.TextColored(ctx, rt_rgba(RT_COL_UNTAGGED), "(no tag)")
+          ImGui.TextColored(ctx, rt_rgba(RT_COL_WARN), "(no tag)")
         else
           for j = 1, 3 do
             local txt = r.cols[j]
@@ -6441,6 +6711,7 @@ local function rt_draw_overview_tab(ctx, FS)
         end
       end
     end
+    TTL.pop_list(ctx)
     rt_pop_rows(ctx)
     ImGui.EndTable(ctx)
   end
@@ -6485,71 +6756,41 @@ local function rt_draw(ctx, FS)
   local E = RuleEditor
   local req = E.tab_request
   E.tab_request = nil
-  if req == "rules" or req == "selection" or req == "folder" then req = "tags" end
+  if req == "settings" then
+    E.settings, req = E.settings or "ask", nil
+  elseif req == "rules" or req == "selection" or req == "folder" then req = "tags" end
+  local cur_tab = req or E.last_tab
+  if cur_tab ~= "overview" and cur_tab ~= "syntax" then cur_tab = "tags" end
   local all = tt_all_rows()
   local ntags = 0
   for _, b in ipairs(all) do
     if b.type ~= "separator" then ntags = ntags + 1 end
   end
   do
-    local labels = { "Tags (" .. ntags .. ")", "Overview", "Settings", "Syntax" }
-    local fpx = ImGui.GetStyleVar(ctx, ImGui.StyleVar_FramePadding)
-    local isx = ImGui.GetStyleVar(ctx, ImGui.StyleVar_ItemInnerSpacing)
-    local padx = ImGui.GetStyleVar(ctx, ImGui.StyleVar_WindowPadding)
-    local w = 2 * padx + (#labels - 1) * isx
-    for _, l in ipairs(labels) do w = w + ImGui.CalcTextSize(ctx, l) + 2 * fpx end
-    rt_need(w, nil)
+    local room = 0
+    if not TTL.own_title then
+      if TTL.look.menu_button() then TTL.menu_click = true end
+      room = ImGui.GetFrameHeight(ctx) + 8
+      TTL.look.logo(FS, E.docked or TTL.has_focus(ctx))
+    end
+    local picked = TTL.look.segmented("##tabs", {
+      { value = "tags", label = "Tags (" .. ntags .. ")" },
+      { value = "overview", label = "Overview" },
+      { value = "syntax", label = "Syntax" },
+    }, cur_tab)
+    rt_need_row(ctx, room)
+    cur_tab = picked or cur_tab
   end
-  local n_tab_col = TTL.push_tab_accent(ctx)
-  local tbs = TTL.style_var("StyleVar_TabBarBorderSize")
-  if tbs then ImGui.PushStyleVar(ctx, tbs, 0) end
-  local cur_tab = req or E.last_tab or "tags"
-  E.tab_hot = E.tab_hot or {}
-  local function tab_item(label, key, fl)
-    local text = ImGui.GetStyleColor(ctx, ImGui.Col_Text)
-    local a = (key == cur_tab) and 1 or (E.tab_hot[key] and 0.80 or 0.55)
-    ImGui.PushStyleColor(ctx, ImGui.Col_Text, (text & ~0xFF) | floor((text & 0xFF) * a + 0.5))
-    local open = ImGui.BeginTabItem(ctx, label, nil, fl)
-    E.tab_hot[key] = ImGui.IsItemHovered(ctx)
-    ImGui.PopStyleColor(ctx)
-    return open
+  ImGui.Spacing(ctx)
+  rt_remember_tab(cur_tab)
+  if cur_tab == "tags" then
+    rt_draw_tags_tab(ctx, FS, all)
+  else
+    rt_tab_info(ctx, cur_tab)
+    if cur_tab == "overview" then rt_draw_overview_tab(ctx, FS) else rt_draw_syntax_tab(ctx, FS) end
   end
-  local tabbar = ImGui.BeginTabBar(ctx, "tt_tabs")
-  if tbs then ImGui.PopStyleVar(ctx) end
-  if tabbar then
-    local fl = (req == "tags") and ImGui.TabItemFlags_SetSelected or ImGui.TabItemFlags_None
-    if tab_item("Tags (" .. ntags .. ")###tags", "tags", fl) then
-      TTL.tab_edge(ctx)
-      rt_remember_tab("tags")
-      rt_draw_tags_tab(ctx, FS, all)
-      ImGui.EndTabItem(ctx)
-    end
-    fl = (req == "overview") and ImGui.TabItemFlags_SetSelected or ImGui.TabItemFlags_None
-    if tab_item("Overview###overview", "overview", fl) then
-      TTL.tab_edge(ctx)
-      rt_remember_tab("overview")
-      rt_tab_info(ctx, "overview")
-      rt_draw_overview_tab(ctx, FS)
-      ImGui.EndTabItem(ctx)
-    end
-    fl = (req == "settings") and ImGui.TabItemFlags_SetSelected or ImGui.TabItemFlags_None
-    if tab_item("Settings###settings", "settings", fl) then
-      TTL.tab_edge(ctx)
-      rt_remember_tab("settings")
-      rt_draw_settings_tab(ctx, FS)
-      ImGui.EndTabItem(ctx)
-    end
-    fl = (req == "syntax") and ImGui.TabItemFlags_SetSelected or ImGui.TabItemFlags_None
-    if tab_item("Syntax###syntax", "syntax", fl) then
-      TTL.tab_edge(ctx)
-      rt_remember_tab("syntax")
-      rt_tab_info(ctx, "syntax")
-      rt_draw_syntax_tab(ctx, FS)
-      ImGui.EndTabItem(ctx)
-    end
-    ImGui.EndTabBar(ctx)
-  end
-  ImGui.PopStyleColor(ctx, n_tab_col)
+  TTL.settings_window(ctx, FS)
+  TTL.window_menu(ctx)
 end
 
 ------------------------------------------------------------ help window
@@ -6629,47 +6870,40 @@ local function rt_draw_help_content(ctx, FS)
   end
 end
 
-local tt_header_version = nil
-local function rt_header_version()
-  if tt_header_version then return tt_header_version end
-  tt_header_version = script.version
-  local path = select(2, reaper.get_action_context())
-  local f = path and io.open(path, "rb")
-  if f then
-    for _ = 1, 40 do
-      local line = f:read("*l")
-      if not line then break end
-      local v = line:match("^%-%-%s*@version%s+(%S+)")
-      if v then tt_header_version = v break end
-    end
-    f:close()
-  end
-  return tt_header_version
-end
 
 local function rt_draw_help_window(ctx, FS)
   local E = RuleEditor
   if not E.help_open then return end
   ImGui.SetNextWindowSize(ctx, FS * 38, FS * 42, ImGui.Cond_Appearing)
   ImGui.SetNextWindowSizeConstraints(ctx, FS * 24, FS * 16, 1e6, 1e6)
-  local visible, open = ImGui.Begin(ctx, TTL.TITLE_PAD .. "Help##tt_help", true, ImGui.WindowFlags_NoCollapse)
+  -- grey title bar without the focus, as the tags window
+  local off = TTL.look.title_colors(false)
+  ImGui.PushStyleColor(ctx, ImGui.Col_TitleBg, off.bar)
+  ImGui.PushStyleColor(ctx, ImGui.Col_Text, E.help_focus and TTL.look.C.text or off.text)
+  TTL.push_thin_title(ctx)
+  local visible, open = ImGui.Begin(ctx, "Track Tags - Help " .. tt_version() .. "###tt_help", true,
+    ImGui.WindowFlags_NoCollapse | ImGui.WindowFlags_NoDocking | TTL.frame_flag(false))
+  ImGui.PopStyleVar(ctx)
+  ImGui.PopStyleColor(ctx, 2)
+  E.help_focus = visible and TTL.has_focus(ctx)
   if visible then
-    local hdocked = ImGui.IsWindowDocked(ctx)
-    TTL.top_band(ctx, hdocked)
-    TTL.title_dot(ctx, hdocked)
     local ok, err = xpcall(function()
-      local pdf = script.dir .. TT_HELP_BASE .. ".pdf"
-      ImGui.BeginDisabled(ctx, not reaper.file_exists(pdf))
-      if theme.button("Open PDF") then open_documentation() end
-      ImGui.EndDisabled(ctx)
-      ImGui.SameLine(ctx, 0, FS)
       ImGui.AlignTextToFramePadding(ctx)
-      ImGui.TextColored(ctx, rt_rgba(RT_COL_DIM), "Lolol Track Tags " .. rt_header_version())
-      if ImGui.BeginChild(ctx, "help_text", 0, 0, ImGui.ChildFlags_Borders) then
+      ImGui.TextColored(ctx, rt_rgba(RT_COL_DIM), "Lolol Track Tags " .. tt_version())
+      if reaper.file_exists(script.dir .. TT_HELP_BASE .. ".pdf") then
+        ImGui.SameLine(ctx)
+        if TTL.right_button(ctx, "Open PDF", FS * 6.5) then open_documentation() end
+      end
+      local h = select(2, ImGui.GetContentRegionAvail(ctx)) - ImGui.GetFrameHeightWithSpacing(ctx)
+      if ImGui.BeginChild(ctx, "help_text", 0, math.max(FS * 4, h), ImGui.ChildFlags_Borders) then
         local ok2, err2 = xpcall(rt_draw_help_content, debug.traceback, ctx, FS)
         ImGui.EndChild(ctx)
         if not ok2 then error(err2, 0) end
       end
+      if theme.button("Settings", FS * 6) then E.settings, open = E.settings or "ask", false end
+      ImGui.SameLine(ctx)
+      if TTL.right_button(ctx, "Close", FS * 6.5) then open = false end
+      if E.help_focus and TTL.escape(ctx) then open = false end
     end, debug.traceback)
     ImGui.End(ctx)
     if not ok then
@@ -6732,9 +6966,12 @@ function rule_editor_frame()
   end
 
   local ctx = E.ctx
-  ImGui.PushFont(ctx, E.font, RT_FONT_SIZE)
+  TTL.apply_frame(ctx)
+  TTL.apply_theme()
+  TTL.look.use(ctx)
+  ImGui.PushFont(ctx, E.font, TTL.font_size)
   local FS = ImGui.GetFontSize(ctx)
-  local n_pal = rt_push_reaper_palette(ctx)
+  local n_pal = TTL.look.push()
   theme.push(FS)
   local n_opaque = 0
   for _, idx in ipairs({ ImGui.Col_WindowBg, ImGui.Col_ChildBg, ImGui.Col_PopupBg }) do
@@ -6745,19 +6982,34 @@ function rule_editor_frame()
   end
   ImGui.SetNextWindowBgAlpha(ctx, 1.0)
   rt_geometry_before_begin(ctx, FS)
-  if E.grow_to then
-    ImGui.SetNextWindowSize(ctx, E.grow_to[1], E.grow_to[2], ImGui.Cond_Always)
-    E.grow_to = nil
+  if TTL.ask_dock then
+    ImGui.SetNextWindowDockID(ctx, TTL.ask_dock)
+    TTL.ask_dock = nil
   end
   ImGui.SetNextWindowSizeConstraints(ctx, math.max(FS * 30, E.need_last_w or 0),
                                      math.max(FS * 18, E.need_last_h or 0), 1e6, 1e6)
-  local visible, open = ImGui.Begin(ctx, TTL.TITLE_PAD .. RT_TITLE, true, ImGui.WindowFlags_NoCollapse)
+  -- floating without the system frame: the lolol title bar is drawn over the one of ImGui
+  TTL.own_title = not E.docked and not TTL.frame
+  if TTL.own_title then TTL.look.push_title(FS) end
+  local visible, open = ImGui.Begin(ctx, TTL.TITLE_PAD .. RT_TITLE, not E.docked and true or nil, -- no X on a docked window
+    ImGui.WindowFlags_NoCollapse | TTL.frame_flag(E.docked))
+  if TTL.own_title then TTL.look.pop_title() end
   if visible then
     E.win_w, E.win_h = ImGui.GetWindowSize(ctx)
     E.win_x, E.win_y = ImGui.GetWindowPos(ctx)
     E.docked = ImGui.IsWindowDocked(ctx)
-    TTL.top_band(ctx, E.docked)
-    TTL.title_dot(ctx, E.docked)
+    if E.docked then
+      local d = ImGui.GetWindowDockID(ctx)
+      if d >= -16 and d <= -1 and d ~= TTL.last_dock then
+        TTL.last_dock = d
+        reaper.SetExtState(RT_EXT, "last_dock", tostring(d), true)
+      end
+    end
+    if TTL.own_title then
+      local menu, close = TTL.look.title_bar("Track Tags", FS)
+      if menu then TTL.menu_click = true end
+      if close then E.close_requested = true end
+    end
     E.need_w, E.need_h = 0, 0
     rt_geometry_after_begin(ctx)
     if not ImGui.IsAnyItemActive(ctx) then
@@ -6773,16 +7025,21 @@ function rule_editor_frame()
       ImGui.TextColored(ctx, 0xC2413BFF, "Drawing error: " .. tostring(err))
     end
     E.need_last_w, E.need_last_h = E.need_w, E.need_h
+    if not E.docked and not E.settings and not TTL.esc_used and TTL.has_focus(ctx) and TTL.escape(ctx) then
+      E.close_requested = true
+    end
+    TTL.esc_used = nil
     ImGui.End(ctx)
   end
   rt_draw_help_window(ctx, FS)
+  TTL.was_busy = ImGui.IsAnyItemActive(ctx) or ImGui.IsPopupOpen(ctx, "", ImGui.PopupFlags_AnyPopup)
   ImGui.PopStyleColor(ctx, n_opaque)
   theme.pop()
   ImGui.PopStyleColor(ctx, n_pal)
   ImGui.PopFont(ctx)
 
   if E.dirty_at and reaper.time_precise() - E.dirty_at > RT_SAVE_DELAY then rt_save_now() end
-  if not open or E.close_requested then
+  if open == false or E.close_requested then
     E.close_requested = false
     rule_editor_close()
   end
@@ -6874,6 +7131,7 @@ function mainloop_unsafe()
     GUI.rules_pending, GUI.rules_last = false, reaper.time_precise()
     if not rule_tags_on_project_change() then GUI.rules_pending = true end
   end
+  process_slot_requests()
 
   if GUI.drag then
     _, GUI.x, GUI.y, GUI.w, GUI.h = gfx.dock(-1,0,0,0,0)
@@ -7097,6 +7355,12 @@ if #tt_miss > 0 then
     .. "\n\nInstall them (Extensions > ReaPack > Browse packages; ReaTeam Extensions repository),"
     .. " restart REAPER, then run the script again.", "Lolol Track Tags - missing extensions", 0)
 else
+  -- running it again closes the bar; on / off state in the action list, menus and toolbars
+  if reaper.set_action_options then reaper.set_action_options(1 | 4) end
+  reaper.atexit(function()
+    pcall(rules_flush)   -- a change of the tags window not saved yet
+    if reaper.set_action_options then reaper.set_action_options(8) end
+  end)
   local ok, err = xpcall(init, debug.traceback)
   if ok then
     mainloop()

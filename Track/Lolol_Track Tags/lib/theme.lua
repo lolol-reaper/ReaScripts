@@ -311,8 +311,9 @@ function M.checkbox(label, value, centred)
   -- Take the theme's tick colour before hiding the built-in mark, so the
   -- "on" state still matches whatever REAPER's theme uses.
   local markcol = ImGui.GetStyleColor(ctx, ImGui.Col_CheckMark)
+  local light   = (ImGui.GetStyleColor(ctx, ImGui.Col_Text) >> 24 & 255) < 128   -- light theme: fainter
   local ghost   = ((M.GHOST_CHECK & 0xFFFFFF) << 8)
-                  | math.floor(M.GHOST_CHECK_ALPHA * 255)
+                  | math.floor(M.GHOST_CHECK_ALPHA * (light and 85 or 255))
 
   ImGui.PushStyleVar(ctx, ImGui.StyleVar_FramePadding, pad, pad)
   ImGui.PushStyleColor(ctx, ImGui.Col_CheckMark, 0x00000000)   -- we draw it

@@ -30,7 +30,8 @@ When one of them is missing, the script says which one at start and does not run
    `https://github.com/lolol-reaper/ReaScripts/raw/main/index.xml`
 2. **Extensions > ReaPack > Browse packages**, search for **Lolol_Track Tags**,
    right-click > Install, then Apply.
-3. Run **Lolol_Track Tags** from the action list (Actions > Show action list).
+3. Run **Lolol_Track Tags** from the action list (Actions > Show action list). It is shown as
+   on while the bar is open; running it again closes it.
 
 ReaPack then offers every update automatically.
 
@@ -56,16 +57,21 @@ Lolol_Track Tags/
 │   ├── tt_type_rule.png        kinds of tags (tags window)
 │   ├── tt_type_selection.png
 │   └── tt_type_folder.png
-├── lib/                        AutoColor modules (MIT licence)
-│   ├── regex.lua
+├── lib/
+│   ├── regex.lua               AutoColor modules (MIT licence)
 │   ├── matcher.lua
 │   ├── theme.lua
+│   ├── look.lua                Lolol look
+│   ├── slot_action.lua         shared code of the keyboard shortcuts
+│   ├── themes.lua              color themes
 │   └── LICENSE-AutoColor.txt
+├── actions/                    32 actions for the keyboard shortcuts
 └── presets/                    your saved configurations (.ttconf)
 ```
 
 Then **Actions > Show action list > New action > Load ReaScript**, choose
-`Lolol_Track Tags.lua`, and run it. The `presets` folder always follows the
+`Lolol_Track Tags.lua`, and run it. For the keyboard shortcuts, load all the files of the
+`actions` folder in the same way (ReaPack does it by itself). The `presets` folder always follows the
 script folder, so the same package works on every computer.
 
 ---
@@ -78,7 +84,7 @@ Each tag shows an icon on a band of its colour, on the left of its name:
 |---|---|---|---|
 | **Rule tag** | lightning | **+ Rule tag** (tags window), or New tag > Rule tag... (main menu) | every track whose name matches a rule, updated by itself |
 | **Selection tag** | mouse pointer | **+ Selection tag** (tags window), or New tag > Selection tag (main menu) | the tracks you chose (fixed until you update it) |
-| **Folder tag** | folder | **+ Folder tags** (tags window), or New tag > Folder tags (main menu) | a folder track and everything inside it, following what goes in or out |
+| **Folder tag** | folder | **+ Folder tag** (tags window), or New tag > Folder tag (main menu), then choose the folder | a folder track and everything inside it, following what goes in or out |
 
 Two tags can never have the same name (whatever their kind, case ignored): a name already
 taken is refused, and tags made automatically get a number ("BRASS 2").
@@ -91,7 +97,7 @@ The icons can be hidden (Settings > Display > Show tag type icons).
 
 ---
 
-## 3. Mouse shortcuts
+## 3. Mouse and keyboard shortcuts
 
 The **Help** button of the tags window (next to **Close**, in every tab) shows this help in its own window; **Open PDF** opens the PDF.
 
@@ -106,7 +112,7 @@ The **Help** button of the tags window (next to **Close**, in every tab) shows t
 | **Shift+click** | turn on every tag between the last clicked one and this one |
 | **Ctrl+Shift+click** | *keep only* (green outline): among the shown tracks, keep only those also in this tag |
 | **Ctrl+Shift+right-click** | *exclude* (red outline, struck-through name): hide the tracks of this tag |
-| **Ctrl+Alt+drag** | move the tag (switches to manual sorting) |
+| **Ctrl+Alt+drag** | move the tag (manual sorting only) |
 
 Example: click **WIND**, then Ctrl+Shift+click **INSTRU** = the wind tracks that have an instrument.
 
@@ -115,7 +121,7 @@ Example: click **WIND**, then Ctrl+Shift+click **INSTRU** = the wind tracks that
 | Action | Result |
 |---|---|
 | **Right-click** | Rename separator... / Remove separator |
-| **Ctrl+Alt+drag** | move the separator |
+| **Ctrl+Alt+drag** | move the separator (manual sorting only) |
 
 To hide a separator without removing it, untick its **Visible** box in the tags window.
 To remove several separators at once, select them in the tags window and choose **Remove**.
@@ -130,6 +136,33 @@ To remove several separators at once, select them in the tags window and choose 
 | **Space** | play / stop (as in REAPER) |
 
 > These shortcuts avoid Alt on purpose: Linux Mint uses Alt+click to move windows.
+
+### Keyboard shortcuts for tags
+
+A tag can be given one of 16 slots. Each slot has two actions in REAPER's action list, and
+you choose the shortcut of each one (keyboard, MIDI controller, toolbar...):
+
+| Action | Result |
+|---|---|
+| **Toggle tag slot 01** to **16** | same as a click on the tag: show only its tracks; once more: everything shown |
+| **Scroll to tag slot 01** to **16** | same as a right-click on the tag: scroll to its first shown track, nothing else changes |
+
+1. In the tags window, choose a number in the **Slot** column of the tag.
+2. In **Actions > Show action list**, type `tag slot` in the filter.
+3. Select the action with the same number, then **Add...** to give it a shortcut.
+
+A slot holds one tag. The list of the **Slot** column shows the tag of each slot already used;
+choosing such a slot takes it from that tag. The slot follows the tag when it is renamed or moved, and it
+is saved in the project: the same shortcut can show another tag in another project.
+The bar must be open, and the tag visible in the bar.
+
+### Tags window
+
+| Key | Result |
+|---|---|
+| **Escape** | closes one thing at a time: the entry of a text, a menu, Settings or Help, the selection of rows, then the window (never when it is docked) |
+| **Ctrl+Z** / **Ctrl+Shift+Z** | undo / redo the tag edits |
+| **Delete** | remove the selected rows |
 
 ---
 
@@ -168,28 +201,31 @@ visible** they stay shown whatever the tags.
 
 ### Main menu (right-click on an empty area or on the top buttons)
 
-- **New tag** — Selection tag (from the selected tracks) / Folder tags (one per folder track; says first how many tags will be created) / Rule tag...
+- **New tag** — Selection tag (from the selected tracks) / Folder tag (the selected folder, a folder of the list, or all of them after a confirmation) / Rule tag...
 - **Edit tags...** — opens the tags window
 - **Undo tags / Redo tags** — the name of the action is shown (REAPER's Ctrl+Z does not undo tag edits)
 - **Dock** or **Undock** (says what the click does), and **Show title bar** (greyed when docked)
-- **Settings...** — opens the tags window on its Settings tab
-- **Quit**
+- **Settings...** — opens the tags window and its settings
+- **Help...**
+- **Close**
 
 ### Tags window
 
-Four tabs: **Tags**, **Overview**, **Settings** and **Syntax**. The Tags tab is described in
-section 7.
+Three tabs: **Tags**, **Overview** and **Syntax**. The Tags tab is described in section 7.
 
-### Settings tab
+**Settings**, **Help** and **Close** are at the bottom right of every tab. The menu button (three
+lines, at the top right) and a right-click on an empty place open the same menu: Settings, Help,
+Dock / Undock, Close. The title bar is greyed when the window does not have the focus.
+
+### Settings
 
 - **Configuration**: Load configuration... / Save configuration... (see section 9), name of the last one, presets folder with *Open folder*; **Default for projects without tags**: *Choose...* a `.ttconf` file whose tags are given to every project that has no tags yet (new projects, older projects never used with Track Tags), or *None*
-- **Display**: master button / ALL button / icon buttons (uncollapse, collapse, minimize, settings) / search box / track count on tags / tag type icons / "+ track" button / own bar background colour (else the REAPER theme's) / **Hidden tags opacity** (10 to 100 %): how greyed the hidden tags are in the Tags tab
+- **Display**: master button / ALL button / icon buttons (uncollapse, collapse, minimize, settings) / search box / track count on tags / tag type icons / "+ track" button / bar background (**REAPER theme**, **Color theme** of the windows or **Own colour**)
 - **Behaviour**: sort buttons by track index or alphabetically (separators hidden, not removed) or manually (Ctrl+Alt+drag); keep pinned tracks visible; show closest parent track (folder tags: also the folder just above); **Launch with REAPER**: opens Track Tags each time REAPER starts (a few lines are added to `Scripts/__startup.lua`, and removed when unticked)
 - **Buttons**: font size (same as Ctrl+wheel), side margins, top margin, height (× font size), space between buttons, edge radius and thickness, **Tag text in the bar** on the left (default) or centred, applied at once; *Reset to defaults*
+- **Interface** (Tags, Settings and Help windows): **Color theme** (14 themes; *REAPER* follows the colours of the REAPER theme), **Text size**, **Greyed line opacity** (20 to 100 %): how greyed the hidden tags are in the Tags tab, **Linux only: system window frame** (lets the window go past the screen edges). The bar follows the color theme only with *Display > Bar background > Color theme*.
 
-The window grows by itself once so that the whole Settings tab shows without scrolling.
-
-**Help** and **Close** are at the bottom of every tab.
+**Dock** / **Undock** is at the bottom left.
 
 ### Overview tab
 
@@ -224,7 +260,7 @@ Rows can be moved only when every kind is shown and the bar is sorted manually.
 | Column | Meaning |
 |---|---|
 | **#** | grip, place in the bar and kind icon. Drag the grip to move the row (manual sorting): the bar follows, and a move in the bar moves the row |
-| **Visible** | show this tag or separator in the bar; unticked, it is hidden, not removed, and greyed in this list (Settings > Display > Hidden tags opacity). The box in the column title shows or hides every tag of the list at once (a dash = some shown) |
+| **Visible** | show this tag or separator in the bar; unticked, it is hidden, not removed, and greyed in this list (Settings > Interface > Greyed line opacity). The box in the column title shows or hides every tag of the list at once (a dash = some shown) |
 | **Name** | drawn like the tag in the bar, with its colour and kind icon; type to rename it. For a separator: its title. The column keeps its width when the window is resized: drag its right edge to change it |
 | **Match** | rule tags: `Contains` (plain text), `Glob` (`*` `?` `[abc]`, whole name), `Regex` (full regular expression) |
 | **Not** | rule tags: invert, the tracks that do **not** match |
@@ -235,6 +271,7 @@ Rows can be moved only when every kind is shown and the bar is sorted manually.
 | **Children** | rule tags: `include`, also the tracks inside a matching folder |
 | **Fl** | rule tags: also show the folder that contains each matching track |
 | **Hits** | number of tracks of the tag |
+| **Slot** | number of the tag for the keyboard shortcuts, 1 to 16 (see section 3) |
 | **...** | row menu (also right-click anywhere on the row) |
 
 A rule tag takes a track when its name matches the pattern **and** the track passes the filter.
@@ -248,8 +285,8 @@ selection tags; the copy is named "DRUMS 2", "DRUMS 3"...) / Copy as selection t
 tags: a selection tag with the tracks the rule finds now) / Update from the selected tracks
 (selection tags) / Remove.
 
-**Buttons**: **+ Rule tag**, **+ Selection tag** (from the selected tracks), **+ Folder tags**
-(one for every folder track that has none) and **+ Separator** (manual sorting only). New
+**Buttons**: **+ Rule tag**, **+ Selection tag** (from the selected tracks), **+ Folder tag**
+(choose the folder: the selected one comes first) and **+ Separator** (manual sorting only). New
 rows go under the selected row. **Remove selected** removes the selected rows (a warning
 first when there are several). **Undo** / **Redo** (also Ctrl+Z / Ctrl+Shift+Z in this
 window) share their history with the bar.
@@ -291,15 +328,15 @@ Tip: tracks without items are neither MIDI nor audio; use *has an instrument* fo
 
 - **Display settings and the place of the bar** (docked or floating, size) are the same
   for every project, new ones included.
-- **Tags, separators, order, on/off states and rules** are saved **in each project**.
+- **Tags, separators, order, slots, on/off states and rules** are saved **in each project**.
   Changing a display setting does not mark the project as modified; changing the tags does.
-- **Save configuration...** writes everything (tags, separators, order, rules, display and
+- **Save configuration...** writes everything (tags, separators, order, slots, rules, display and
   button settings) to a `.ttconf` file in the `presets` folder. **Load configuration...**
   replaces the configuration of the current project; tags are matched to tracks by GUID,
   then by name, so a file works across projects.
 - **Undo tags / Redo tags** in the main menu, or **Undo / Redo** in the tags window (30 steps
   per project, one history for both) covers: create, remove, rename, duplicate and move tags,
-  rule and colour edits, show / hide, insert / rename / move / remove separators, load
+  rule, colour and slot edits, show / hide, insert / rename / move / remove separators, load
   configuration. Switching tags on or off is not recorded.
 - A **default configuration** (Settings > Configuration) gives its tags to every project
   that has no tags yet. Projects that already have tags are not changed.
